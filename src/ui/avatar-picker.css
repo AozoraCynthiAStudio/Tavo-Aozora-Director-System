@@ -11,6 +11,8 @@
 .ph-pop-card #ad-registration-avatar img[hidden]{display:none!important}
 .ph-pop-card #ad-registration-avatar span{position:absolute;inset:auto 0 0;padding:4px 0;background:#291b23c9;color:#fff0db;font:700 11px/1.5 'Microsoft YaHei';text-align:center}
 .ph-pop-card .ad-registration-fields{min-width:0}
+.ph-pop-card .ad-registration-grid > .ad-registration-reference{grid-column:1 / -1;margin:0}
+.ph-pop-card .ad-registration-reference input{margin-top:3px}
 #ad-avatar-crop .ad-avatar-help{margin:0 0 9px;color:#76513e}
 #ad-avatar-crop .ad-avatar-viewport{
   position:relative;width:100%;height:clamp(160px,31dvh,230px);overflow:hidden;
