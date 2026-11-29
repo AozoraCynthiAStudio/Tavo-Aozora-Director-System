@@ -31,7 +31,7 @@
  }
  function pointer(event){if(event.button!==undefined&&event.button!==0)return;const select=event.target.closest('select');if(select&&root.contains(select)){event.preventDefault();event.stopImmediatePropagation();}}
  function key(event){if(event.key!=='Enter'&&event.key!==' ')return;const select=event.target.closest('select');if(select&&root.contains(select)){event.preventDefault();choose(select);}}
- const known=['ad-next','ad-log-detail','ad-seed-favorite','ad-prompt','ad-image-delete','addock-scene-dialog','addock-tune-dialog','addock-dna-dialog','ad-manage-confirm','ad-registration-result','ad-seed-locked','addock-motion-dialog','ad-avatar-crop'];
+ const known=['ad-guide-intro','ad-guide-end','ad-next','ad-log-detail','ad-seed-favorite','ad-prompt','ad-image-delete','addock-scene-dialog','addock-tune-dialog','addock-dna-dialog','ad-manage-confirm','ad-registration-result','ad-seed-locked','addock-motion-dialog','ad-avatar-crop'];
 
  const popupObservers=[];
  function mountDialog(dialog){

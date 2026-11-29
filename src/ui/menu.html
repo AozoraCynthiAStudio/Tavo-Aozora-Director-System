@@ -18,6 +18,7 @@
 </label>
 <label id="ad-form-row" hidden="">角色形态<input id="ad-form" value="默认形态" maxlength="80">
 </label>
+<label id="ad-reference-row" hidden>参考角色 · 可选<input id="ad-reference" maxlength="160" placeholder="作品名 · 角色名" autocomplete="off"></label>
 <label>
 <span id="ad-request-label">画面要求 · 可选</span>
 <textarea id="ad-request" rows="4" maxlength="1600" placeholder="留空由导演根据剧情决定">
@@ -45,6 +46,36 @@
 <button type="submit">设定下一轮</button>
 </footer>
 </form>
+</dialog>
+<dialog id="ad-guide-intro" class="ad-modal ad-action-modal" aria-labelledby="ad-guide-intro-title">
+<div class="ad-dialog-body">
+<h3 id="ad-guide-intro-title">欢迎使用</h3>
+<p><strong>Aozora 导演系统</strong>让聊天故事有接近 AVG 游戏的互动体验。</p>
+<p>首次使用建议完整看一遍教程，快速了解如何配置生图链路、使用常用功能。</p>
+<div class="ad-guide-welcome-flow"><strong>推荐游玩流程</strong><p>设计人物外观 → 登记角色 → 享受剧情配图</p></div>
+<p>以后想重看，可以在设置里打开「教程」。</p>
+</div>
+<footer><button type="button" id="ad-guide-skip">跳过</button><button type="button" id="ad-guide-start">继续</button></footer>
+</dialog>
+<dialog id="ad-guide" aria-labelledby="ad-guide-title">
+<div class="pp-position"><div class="pp-canvas">
+<div class="pp-ui ad-guide-paper">
+<header class="ad-guide-head"><h2 id="ad-guide-title" tabindex="-1"></h2><span id="ad-guide-progress"></span><button type="button" id="ad-guide-close" aria-label="退出教程">×</button></header>
+<div id="ad-guide-content" class="ad-guide-content" role="region" aria-labelledby="ad-guide-title" tabindex="0"></div>
+<footer class="ad-guide-footer"><button type="button" id="ad-guide-prev">上一步</button><button type="button" id="ad-guide-next">继续</button></footer>
+</div>
+</div></div>
+</dialog>
+<dialog id="ad-guide-image" aria-labelledby="ad-guide-image-title">
+<header><h2 id="ad-guide-image-title">截图预览</h2><button type="button" aria-label="关闭大图">×</button></header>
+<div><img alt=""></div>
+</dialog>
+<dialog id="ad-guide-end" class="ad-modal ad-action-modal" aria-labelledby="ad-guide-end-title">
+<div class="ad-dialog-body">
+<h3 id="ad-guide-end-title">教程完成</h3>
+<p>现在可以回到故事，试着设计一位角色，或用「导演下一幕」给下一轮配图。想重看时，从设置打开「教程」。</p>
+</div>
+<footer><button type="button" id="ad-guide-end-back">上一步</button><button type="button" id="ad-guide-done">回到聊天</button></footer>
 </dialog>
 <dialog id="ad-settings" class="ad-modal ad-workspace ad-studio">
 <header class="studio-topbar"><span class="phone-art phone-mast" aria-hidden="true"></span><span class="phone-art phone-clip" aria-hidden="true"></span><div class="film-brand" aria-hidden="true"><i>Aozora Director</i><span>青空导演系统</span></div>
@@ -98,6 +129,7 @@
 </svg>
 </b>
 </button>
+<button type="button" id="studio-auxiliary-open" class="row"><span class="label">辅助文本 API</span><span id="studio-auxiliary-summary" class="control light">沿用 Tavo</span></button>
 </div><div class="studio-home-style-rail"><span class="studio-home-style-index">当前画风 <b aria-hidden="true">●</b></span>
 <button type="button" id="studio-style" class="studio-style"><img id="city-home-style-cover" alt="" hidden>
 <span>
@@ -250,6 +282,19 @@
 </select>
 </label>
 </div>
+<form id="studio-auxiliary-panel" data-studio-panel="auxiliary" class="city-setting-form ad-auxiliary-form" hidden>
+<p>补图、编辑、图生图、动态和角色登记的额外文本请求使用此配置。随剧情同一轮生成的文本继续走 Tavo。</p>
+<label class="ad-auxiliary-toggle"><span>使用独立文本 API</span><input id="studio-auxiliary-enabled" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
+<fieldset id="studio-auxiliary-fields" disabled>
+<label>API 地址<input id="studio-auxiliary-url" type="url" placeholder="https://服务商地址/v1" autocomplete="off"></label>
+<label>模型 ID<input id="studio-auxiliary-model" maxlength="160" placeholder="填写服务商的模型 ID" autocomplete="off"></label>
+<label>API Key<input id="studio-auxiliary-key" type="password" autocomplete="new-password" placeholder="填写 API Key"></label>
+<p>支持 Chat Completions、Responses 和 Anthropic Messages。使用 Responses 或自定义网关时，请填完整端点。测试只发送简短文本。</p>
+</fieldset>
+
+<div class="ad-auxiliary-actions"><button type="button" id="studio-auxiliary-test" class="control light" disabled>测试连接</button><button type="submit" id="studio-auxiliary-save" class="control dark">保存设置</button></div>
+<span id="studio-auxiliary-status" class="ad-sr-only" role="status"></span>
+</form>
 <div id="studio-service-panel" data-studio-panel="service" hidden="">
 <div id="studio-service-fields">
 <div id="local-relay-entry" class="local-relay-entry" hidden="">
@@ -438,100 +483,7 @@
 </div>
 </section>
 <section data-ad-page="gallery" id="ad-local-gallery" class="ad-local-gallery" hidden aria-label="本地图片"></section>
-<section data-ad-page="tutorial" hidden class="ad-tutorial-page">
-<div class="tutorial-page-top"><span>AOZORA · QUICK GUIDE</span><button type="button" data-tutorial-home>返回工作台</button></div>
-<header class="tutorial-hero">
-<span class="tutorial-kicker">从故事开始</span>
-<h3>把想看的画面，交给导演</h3>
-<p>设定目标，Aozora 会结合剧情与人物档案安排 CG。下面从最常用的几步开始。</p>
-</header>
 
-<section class="tutorial-chapter" id="tutorial-story">
-<header><small>01 · 开始生图</small><h3>只想看图，还是边聊边画？</h3></header>
-<p>点输入框旁的加号，选择「导演下一幕」或「设计人物外观」。前者画场景和人物互动，后者主要画你指定的人物。</p>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/task-menu.png" alt="加号菜单里的导演下一幕和设计人物外观入口"><figcaption>选择要画一幕剧情，或聚焦设计一位人物。</figcaption></figure>
-<div class="tutorial-mode-grid">
-<article><h4>只想生成一张图</h4><p>填好画面要求，点「设定下一轮」，直接发送。输入框里只保留插件自动写入的任务提示，不用再写剧情。</p><p>这样只出图，不继续故事。</p></article>
-<article><h4>继续聊天，顺便出图</h4><p>点「设定下一轮」后，在输入框里照常写你要说的话或做的事，再发送。</p><p>比如：“我推开咖啡馆的门，向她挥手。”故事会接着写，也会为这一轮生成 CG。</p></article>
-</div>
-<p class="tutorial-note">两个入口都支持上面这两种用法。选「设计人物外观」时，即使同时推进剧情，图片也会重点画你填写的那位人物。</p>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/next-turn.png" alt="导演下一幕的画面要求与镜头选项"><figcaption>设置完成后，发送消息才会开始本轮生成。</figcaption></figure>
-</section>
-
-<section class="tutorial-chapter" id="tutorial-character">
-<header><small>02 · 登记人物</small><h3>选一张满意的图，再登记</h3></header>
-<ol class="tutorial-steps">
-<li>用<strong>设计人物外观</strong>填写人物姓名和可选形态，再描述想看的外观。</li>
-<li>从生成结果中挑选候选。需要调整时，点卡片上的铅笔图标生成新候选；原图会保留。</li>
-<li>选定后点画面卡下方的<strong>登记角色</strong>图标，确认姓名和形态，再选择头像。</li>
-<li>在裁切页拖动图片、调整缩放并确认。登记后，这份人物档案会用于后续 CG 的外观延续。</li>
-</ol>
-<p>随时点击画面卡右上角、历史记录左侧的<strong>档案夹</strong>，查看已登记的人物。没有生成画面时也能打开。</p>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/design-character.png" alt="设计人物外观的填写界面"><figcaption>先描述希望设计的人物外观。</figcaption></figure>
-<div class="tutorial-pair">
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/tune-character.png" alt="微调人物候选的界面"><figcaption>微调会新增候选，不覆盖原图。</figcaption></figure>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/register-character.png" alt="登记人物与选择头像界面"><figcaption>选择候选并填写登记信息。</figcaption></figure>
-</div>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/avatar-crop.png" alt="拖动和缩放头像裁切界面"><figcaption>拖动、缩放并确认头像裁切。</figcaption></figure>
-<p class="tutorial-note"><strong>重新登记：</strong>同名、同形态再次登记时，会按这次选中的候选更新整份人物外貌档案。登记前先确认所选图片。</p>
-</section>
-
-<section class="tutorial-chapter" id="tutorial-cards">
-<header><small>03 · 图片卡片</small><h3>这些按钮怎么用？</h3></header>
-<figure class="tutorial-figure tutorial-card-shot"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/card-actions-archive.png" alt="图片卡片及图标操作栏"><figcaption>右上角依次是人物档案、历史记录和设置。</figcaption></figure>
-<ul class="tutorial-icon-list">
-<li><span class="tutorial-action-icon" data-tutorial-icon="profiles" aria-hidden="true"></span><span><strong>查看人物档案</strong>打开已登记角色的列表。暂无画面时也可以使用。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="history" aria-hidden="true"></span><span><strong>历史记录</strong>回看每一轮的正文和图片。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="settings" aria-hidden="true"></span><span><strong>设置</strong>选择画风、调整生成设置，也能在这里打开教程。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="reroll" aria-hidden="true"></span><span><strong>重抽</strong>想画同一个场景，再试一次。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="add" aria-hidden="true"></span><span><strong>新增 / 补图</strong>已经设置过画面，就按原要求再画一张；之前没有设置画面的回复，会先弹窗让你填写补图要求。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="tune" aria-hidden="true"></span><span><strong>调整画面</strong>写下哪里想改。人物图可以继续微调，剧情图还可以选择新场景。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="register" aria-hidden="true"></span><span><strong>登记角色</strong>在人物候选图下方使用，保存选中的外观，供后续出图沿用。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="motion" aria-hidden="true"></span><span><strong>动态 CG</strong>用支持动态图的链路，为当前剧情图或人物候选图生成变化帧。</span></li>
-<li><span class="tutorial-action-icon" data-tutorial-icon="delete" aria-hidden="true"></span><span><strong>删除图片</strong>移除当前选中的这一张图。</span></li>
-</ul>
-<p class="tutorial-note"><strong>仅电脑端：</strong>卡片左下角的三颗菱形抓手可拖动卡片位置。手机端没有这个把手。</p>
-</section>
-
-<section class="tutorial-chapter" id="tutorial-history">
-<header><small>04 · 历史记录</small><h3>正文和图片，一起回看</h3></header>
-<p>点卡片上的时钟进入历史目录，选择任意一轮查看正文和对应 CG。隐藏的历史消息也能读取，可以按顺序把整段故事看完。</p>
-<div class="tutorial-pair">
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/history-index.png" alt="按轮查看的历史目录"><figcaption>按轮浏览历史记录。</figcaption></figure>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/history-detail.png" alt="历史正文详情"><figcaption>查看这一轮的正文与 CG。</figcaption></figure>
-</div>
-<figure class="tutorial-figure"><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/large-viewer.png" alt="CG 大图查看界面"><figcaption>点开图片可进入大图查看。</figcaption></figure>
-<div class="tutorial-style-card"><span>STYLE / 画风</span><p>内置少量代表性画风，也可以自行创建、导出和导入，与社区交流分享。</p></div>
-</section>
-
-<button type="button" class="tutorial-motion-entry" data-tutorial-motion>
-<span><small>05 / MOTION CG</small><strong>看看动态 CG 示例</strong><em>从一张静态画面到循环动作</em></span><b aria-hidden="true">›</b>
-</button>
-</section>
-
-<section data-ad-page="tutorial-motion" hidden class="ad-tutorial-page ad-tutorial-motion-page">
-<div class="tutorial-page-top"><span>05 / MOTION CG</span><button type="button" data-tutorial-return>返回教程</button></div>
-<header class="tutorial-hero motion-hero">
-<span class="tutorial-kicker">STATIC → MOTION</span>
-<h3>让画面轻轻动起来</h3>
-<p>动态 CG 从一张剧情 CG 出发，为画面增加一处自然的动作变化。</p>
-</header>
-<figure class="tutorial-motion-demo">
-<img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/motion-loop.gif" alt="动态 CG 循环示例：人物眨眼并出现小爱心">
-<figcaption><strong>循环示例</strong><span>原图中的人物轻轻眨眼，出现一个小爱心。</span></figcaption>
-</figure>
-<details class="tutorial-source-image"><summary>查看这段动态使用的原图</summary><img loading="lazy" src="/plugins/com.aozora.director/assets/tutorial/motion-source.png" alt="动态循环示例的原始静态 CG"></details>
-<section class="tutorial-chapter motion-steps">
-<header><small>操作步骤</small><h3>如何生成动态 CG</h3></header>
-<ol class="tutorial-steps">
-<li>找到一张剧情 CG，在卡片上点<strong>波形</strong>图标。</li>
-<li>写下想看到的动作变化，例如轻轻转头、眨眼或发梢随动作摆动。</li>
-<li>生成完成后，在卡片或大图中播放循环效果；在大图模式下可以下载 GIF。</li>
-</ol>
-<p class="tutorial-note"><strong>当前支持：</strong>NAI 4.5、NAI 5、Seedream 和 GPT Image 可用支持编辑的 API 生成图生图或动态变化帧。连接在「动态」页单独填写，具体能力以服务商接口为准。</p>
-</section>
-<button type="button" class="tutorial-back-link" data-tutorial-return>← 回到使用教程</button>
-</section>
 <section data-ad-page="api" hidden="">
 <div id="ad-motion-settings" class="ad-local-motion">
 <div class="local-service" hidden="" style="display:none">
@@ -668,7 +620,7 @@
 </div>
 <input id="city-style-cover-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><p id="city-style-cover-error" role="alert" hidden></p>
 <div id="ad-style-cards"></div>
-<p class="ad-style-page-note">内置封面为示意插画。自建画风可点击封面上传图片。</p>
+<p class="ad-style-page-note">点击封面区域可上传或更换图片。</p>
 </div>
 <div id="ad-style-editor" hidden="">
 <header class="ad-style-detail-heading studio-editor-tools">
@@ -740,13 +692,20 @@
 </span>
 <input id="ad-profile-form" maxlength="80" placeholder="默认形态" autocomplete="off">
 </label>
-<p class="ad-profile-note">外貌沿用登记结果，在人物画面中微调后重新登记。</p>
+<p class="ad-profile-note">展开「人物特征」可逐项修改已登记的外貌。</p>
 <p id="ad-profile-error" role="alert" hidden="">
 </p>
 </div>
 </div>
+<details id="ad-profile-features" class="ad-profile-features">
+<summary>人物特征</summary>
+<label>参考角色<input id="ad-profile-reference" maxlength="160" placeholder="作品名 · 角色名" autocomplete="off"></label>
+<p id="ad-profile-legacy-identity" hidden></p>
+<div id="ad-profile-slot-fields"></div>
+</details>
 <footer class="ad-profile-actions"><button id="ad-profile-delete" type="button" class="ad-trash" aria-label="删除角色档案">删除</button>
 <button type="button" id="ad-profile-cancel">取消</button>
+
 <button type="submit" id="ad-profile-save" class="primary">保存修改</button>
 </footer>
 </form>
@@ -831,6 +790,7 @@
 <p id="ad-favorite-value"></p>
 <label id="ad-favorite-seed-field" hidden>Seed<input id="ad-favorite-seed" inputmode="numeric" maxlength="32" disabled placeholder="粘贴或输入 Seed 编号"></label>
 <p id="ad-favorite-model"></p>
+<p id="ad-favorite-source" hidden></p>
 <label>备注<input id="ad-favorite-note" maxlength="200">
 </label>
 <p id="ad-favorite-error" role="alert">
@@ -839,6 +799,7 @@
 <footer>
 <button type="button" id="ad-favorite-cancel">取消</button>
 <button id="ad-favorite-submit" type="submit">收藏</button>
+<button id="ad-favorite-pin" type="submit" hidden>收藏并固定</button>
 </footer>
 </form>
 </dialog>
@@ -920,7 +881,7 @@
 <div class="ad-registration-grid"><button type="button" id="ad-registration-avatar" aria-label="选择人物头像"><img id="ad-registration-avatar-image" alt="头像预览" draggable="false" hidden><span>选择头像</span></button><div class="ad-registration-fields"><label>姓名<input id="addock-dna-name" maxlength="80" placeholder="填写人物姓名" autocomplete="off">
 </label>
 <label>形态<input id="addock-dna-form" maxlength="80" value="默认形态" placeholder="默认形态">
-</label></div></div>
+</label><label>参考角色 · 可选<input id="addock-dna-reference" maxlength="160" placeholder="作品名 · 角色名" autocomplete="off"></label></div></div>
 <p id="ad-registration-status" role="status">
 </p>
 <p id="ad-registration-error" role="alert" hidden="">

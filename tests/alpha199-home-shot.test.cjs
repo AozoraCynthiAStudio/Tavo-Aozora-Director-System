@@ -36,3 +36,32 @@ test('alpha199: homepage contains the original functional seed editor, not a sec
  assert.match(html,/全身优先/);
 });
 
+
+test('near preference preserves a purposeful full-body plan and does not interpret body states as camera requests',()=>{
+ const action={scene:'full-body shot, head-to-toe framing, a dancer balances on one foot and raises both arms',characters:[]};
+ const near={scene:'medium close-up, waist-up framing, a taller person beside a shorter person',characters:[]};
+ const config={shot:'near'};
+ assert.deepEqual(Core.applyShotPreference(action,{config,request:'拍舞者落地的瞬间'}),action);
+ for(const request of ['全身发抖','全身脱光','full-body trembling']){
+   assert.deepEqual(Core.applyShotPreference(near,{config,request}),near);
+ }
+ assert.match(Core.applyShotPreference(near,{config,request:'全身入镜，能看到鞋子'}).scene,/^full-body shot/);
+ assert.match(Core.applyShotPreference(near,{config,request:'全身'}).scene,/^full-body shot/);
+});
+
+test('auto height comparison uses visible shoulders in upper crops and retains the full-body route',()=>{
+ const equipment=Object.fromEntries(Core.Wardrobe.SLOTS.map(slot=>[slot,null]));
+ const characters=[{name:'A',identity:'adult woman, 182 cm tall',equipment},{name:'B',identity:'adult woman, 155 cm tall',equipment}];
+ const cfg={format:'nai45'};
+ const near=Core.compose({scene:'medium close-up, waist-up framing, two women talk',characters},{},cfg);
+ assert.match(near.prompt,/staggered shoulder heights/);
+ assert.doesNotMatch(near.prompt,/\bheight difference\b|full-body|head-to-toe|182 cm|155 cm/);
+ const written=Core.compose({scene:'medium close-up, waist-up framing, B looks up at A',characters},{},cfg);
+ assert.match(written.prompt,/B looks up at A/);
+ assert.doesNotMatch(written.prompt,/staggered shoulder heights|height difference/);
+ const seated=Core.compose({scene:'medium close-up, A sits while B stands beside her, seated A raises a cup',characters},{},cfg);
+ assert.doesNotMatch(seated.prompt,/staggered shoulder heights/);
+ const full=Core.compose({scene:'full-body shot, two women dance',characters},{},cfg);
+ assert.match(full.prompt,/full-body shot/);
+ assert.match(full.prompt,/height difference/);
+});

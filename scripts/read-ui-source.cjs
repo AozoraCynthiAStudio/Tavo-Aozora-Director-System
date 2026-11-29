@@ -12,7 +12,7 @@ exports.read=(root,p)=>{
   covers.nai45_eastern_cinematic_cg=asset('src/assets/style-cover-nai45-eastern-cinematic.jpg');
   covers.nai5_signature_cg=asset('src/assets/style-cover-nai5-clear-cg-v183.jpg');
   covers.nai5_soft_gradient_anime=asset('src/assets/style-cover-nai5-soft-gradient-anime.jpg');
-  s=s.replace('__AD_STUDIO_DEFAULTS__',fs.readFileSync(path.join(root,'src/assets/styles.json'),'utf8')).replace('__AD_STUDIO_COVERS__',JSON.stringify(covers));
+  s=s.replace('__AD_STUDIO_COVERS__',JSON.stringify(covers));
  }
  if(p.startsWith('src/ui/')&&p.endsWith('.css'))for(const [prefix,folder]of [['PHANTOM','phantom'],['WORKBENCH','workbench']]){
   s=s.replace(new RegExp('__'+prefix+'_([a-zA-Z0-9.-]+)__','g'),(_,name)=>asset('src/assets/'+folder+'/'+name));

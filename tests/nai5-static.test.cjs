@@ -4,6 +4,17 @@ const assert=require('node:assert/strict');
 const Official=require('../src/official-direct.cjs');
 const {fixture,turn,core}=require('./helpers/equipment-fixture.cjs');
 
+test('candidate route takes precedence over its original NAI message route',()=>{
+  const nai={format:'nai45',imageService:'nai45'},gpt={format:'generic',imageService:'gpt-image'};
+  for(const method of ['gpt-image-direct','gpt-image-via-tavo']){
+    const candidate={config:nai,syntax:'seedream-natural-language',requestAudit:{method}};
+    assert.equal(core.imageServiceChange(candidate,gpt,nai),null);
+    assert.deepEqual(core.imageServiceChange(candidate,nai,nai),{source:'gpt-image',current:'nai45'});
+  }
+  assert.equal(core.imageServiceChange({config:gpt},gpt,nai),null);
+  assert.deepEqual(core.imageServiceChange({syntax:'nai45-pipe'},gpt,nai),{source:'nai45',current:'gpt-image'});
+});
+
 test('V5 Full uses separate static credentials and sends a version 4 request with two character captions',async()=>{
   const f=fixture();
   await f.app.load();
@@ -163,57 +174,22 @@ test('NAI 5 designs registered faces once, even when suggestions overlap, and ke
   }finally{f.app.close();}
 });
 
-test('cross-service redraw adapts scene wording in all directions and retains the original plan',async()=>{
-  const services=[['nai45','nai45'],['nai5','nai45'],['generic','generic'],['gpt-image','generic'],['seedream','generic']];
-  const configure=(f,imageService,format)=>f.app.saveConfig({imageService,format,naiTransport:'tavo',nai5Transport:'tavo',gptImageTransport:'tavo',seedreamTransport:'tavo'});
-  for(const [sourceService,sourceFormat] of services){
-    const f=fixture();await f.app.load();
-    try{
-      await configure(f,sourceService,sourceFormat);
-      await turn(f,{mid:2,body:'窗边的两个人接过杯子。',plan:{scene:'medium close-up, two people pass a cup by the window',characters:[]}});
-      const original=(await f.app.readRecord(2)).images[0],message=structuredClone(f.messages.get(2));
-      let calls=0,targetService;
-      f.tavo.generate=async prompt=>{
-        calls++;
-        assert.ok(prompt.includes('"sourceService":"'+sourceService+'"'));
-        assert.ok(prompt.includes('"targetService":"'+targetService+'"'));
-        assert.doesNotMatch(prompt,/窗边的两个人接过杯子/);
-        return JSON.stringify({scene:'medium close-up, one person hands a cup to the other by the window'});
-      };
-      for(const [target,format] of services){
-        if(target===sourceService)continue;
-        targetService=target;
-        await configure(f,target,format);
-        const converted=(await f.app.generate(2,true,original.id)).images.at(-1);
-        assert.equal(converted.languageAudit.redrawAdaptation.status,'converted');
-        assert.equal(converted.config.imageService,target);
-        assert.deepEqual(converted.plan,original.plan);
-        assert.match(converted.prompt,/hands a cup/);
-        const repeated=(await f.app.generate(2,true,converted.id,null,'replace')).images.at(-1);
-        assert.equal(repeated.languageAudit.redrawAdaptation.status,'reused');
-        assert.match(repeated.prompt,/hands a cup/);
-      }
-      assert.equal(calls,4);
-      await configure(f,sourceService,sourceFormat);
-      await f.app.generate(2,true,original.id);
-      assert.equal(calls,4);
-      assert.deepEqual(f.messages.get(2),message);
-    }finally{f.app.close();}
-  }
-});
-
-test('an adaptation that changes the framing falls back without stopping cross-service redraw',async()=>{
+test('cross-service redraw and add reuse the selected plan without a text request',async()=>{
   const f=fixture();await f.app.load();
   try{
     await f.app.saveConfig({imageService:'nai45',format:'nai45',naiTransport:'tavo'});
     await turn(f,{mid:2,body:'她在窗边。',plan:{scene:'medium close-up, a woman by the window',characters:[]}});
     const original=(await f.app.readRecord(2)).images[0];
     await f.app.saveConfig({imageService:'nai5',format:'nai45',nai5Transport:'tavo'});
-    f.tavo.generate=async()=>JSON.stringify({scene:'wide shot, a woman by the window'});
-    const result=(await f.app.generate(2,true,original.id,null,'replace')).images.at(-1);
-    assert.equal(result.languageAudit.redrawAdaptation.status,'fallback');
-    assert.match(result.prompt,/medium close-up/);
-    assert.equal(result.syntax,'nai5-pipe');
+    let calls=0;f.tavo.generate=async()=>{calls++;throw Error('unexpected text request');};
+    const added=(await f.app.generate(2,true,original.id)).images.at(-1);
+    const rerolled=(await f.app.generate(2,true,added.id,null,'replace')).images.at(-1);
+    assert.equal(calls,0);
+    for(const image of [added,rerolled]){
+      assert.deepEqual(image.plan,original.plan);
+      assert.match(image.prompt,/medium close-up/);
+      assert.equal(image.syntax,'nai5-pipe');
+    }
   }finally{f.app.close();}
 });
 
@@ -275,6 +251,13 @@ test('Seedream dynamic uses its independent API and replays with the original re
     assert.equal(f.compiled.at(-1).prompt,frame.prompt);
     assert.deepEqual(f.compiled.at(-1).options.referenceImages,[source.pointer]);
     assert.equal(f.app.snapshot().config.seedreamTransport,'tavo');
+    const submissions=f.compiled.length;
+    await f.app.saveConfig({imageService:'gpt-image',format:'generic'});
+    await assert.rejects(f.app.animate(2,source.id,'抬手'),/切回原链路/);
+    const replay=(await f.app.readRecord(2)).images.at(-1);
+    await assert.rejects(f.app.repeatMotion(2,replay.id),/切回/);
+    assert.equal(calls,1);
+    assert.equal(f.compiled.length,submissions);
   }finally{f.app.close();}
 });
 
@@ -412,7 +395,9 @@ test('NAI 4.5 modern CG is the default, preserves existing selections and can be
   const shipped=require('../src/assets/styles.json');
   const id='nai45_modern_japanese_cg',previous='meekohopanes_ru_zhai';
   const current=fixture([],[],shipped),upgraded=fixture([],[],shipped);
-  await upgraded.tavo.variable.set('aozora_director_v1.styles',shipped.filter(style=>style.id!==id),'global');
+  const oldDefault={...shipped[0],positive:shipped[0].positive.replace(/, game cg$/,'')};
+  const custom={...oldDefault,id:'custom-modern',positive:oldDefault.positive+', soft shadows'};
+  await upgraded.tavo.variable.set('aozora_director_v1.styles',[oldDefault,...shipped.slice(1),custom],'global');
   await upgraded.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:previous}},'chat');
   try{
     await current.app.load();
@@ -420,7 +405,8 @@ test('NAI 4.5 modern CG is the default, preserves existing selections and can be
     assert.equal(current.app.snapshot().config.styleId,id);
     await upgraded.app.load();
     assert.equal(upgraded.app.snapshot().config.styleId,previous);
-    assert.ok(upgraded.app.availableStyles().some(style=>style.id===id));
+    assert.match(upgraded.app.availableStyles().find(style=>style.id===id).positive,/, game cg$/);
+    assert.equal(upgraded.app.availableStyles().find(style=>style.id===custom.id).positive,custom.positive);
     await upgraded.app.deleteStyle(id);
     await upgraded.app.load();
     assert.ok(!upgraded.app.availableStyles().some(style=>style.id===id));
@@ -461,4 +447,18 @@ test('NAI 4.5 adds Eastern Cinematic CG when upgrading from before 1.9.1',async(
     await f.app.load();
     assert.deepEqual(f.app.snapshot().styles.filter(style=>style.id===eastern.id),[eastern]);
   }finally{f.app.close();}
+});
+
+test('NAI candidate provenance overrides stale generic fields and ignores the parent route',()=>{
+  const current={imageService:'nai45',format:'nai45'};
+  const parent={imageService:'generic',format:'generic'};
+  const candidate={config:{format:'generic'},service:'generic',syntax:'nai45-pipe'};
+  assert.equal(core.imageServiceChange(candidate,current,parent),null);
+  assert.equal(core.supportsNaiImageEdit(candidate,current),true);
+  const audited={...candidate,syntax:'',requestAudit:{method:'tavo.image.generate',promptTransportAudit:{syntax:'nai45-pipe',format:'nai45'}}};
+  assert.equal(core.imageSeedService(audited),'nai45');
+  assert.equal(core.imageServiceChange(audited,current,parent),null);
+  assert.deepEqual(core.imageServiceChange(candidate,parent,parent),{source:'nai45',current:'generic'});
+  assert.equal(core.imageServiceChange({id:'old-without-provenance'},current,parent),null);
+  assert.equal(core.seedService({imageService:'nai45',format:'generic'}),'nai45');
 });

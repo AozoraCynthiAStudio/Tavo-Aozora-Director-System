@@ -77,6 +77,7 @@ function normalizeEquipment(raw,complete=true){
 function normalizeCharacter(c){
  if(!c||!c.equipment||SLOTS.some(slot=>!Object.hasOwn(c.equipment,slot)))throw Error('只支持完整的八部位装备快照，请新建对话测试');
  const out={name:clean(c.name),form:clean(c.form)||'默认形态',equipmentVersion:2,equipment:normalizeEquipment(c.equipment)};
+ if(c.referenceCharacter)out.referenceCharacter=clean(c.referenceCharacter).slice(0,160);
  if(c.nai5Face&&typeof c.nai5Face==='object')out.nai5Face=structuredClone(c.nai5Face);
  if(c.registrationDNA!==undefined)out.registrationDNA=structuredClone(c.registrationDNA);if(c.appearanceOverrides!==undefined)out.appearanceOverrides=structuredClone(c.appearanceOverrides);if(c.frameSelection!==undefined)out.frameSelection=structuredClone(c.frameSelection);if(c.identity!==undefined)out.identity=clean(c.identity);if(c.portraitAppearance)out.portraitAppearance=clean(c.portraitAppearance).slice(0,600);if(c.relation!==undefined)out.relation=clean(c.relation);if(c.source!==undefined)out.source=clean(c.source);if(c.messageId!==undefined)out.messageId=String(c.messageId);if(c.aliases!==undefined)out.aliases=[...c.aliases];return out;
 }
@@ -323,7 +324,7 @@ function instruction(id,state,profiles=[],options={}){
  const known=normalizeRows(state).map(row=>({name:row.name,form:row.form,equipment:compactEquipment(row.equipment)}));
  const change='正文写完后，根据正文明确发生的事件，记录每个人在本轮结尾的穿着。这是下一轮的起点。玩家的想法、愿望、计划和画面要求只供理解，只有正文已发生或已确认的事实才能更新档案。先脱后穿按结尾实际穿着记录，结尾未变的槽位省略。首次在正文确认的衣着也要记录，即使人物没有入镜。';
  const update='<ad-wardrobe id="protocol">{"updates":[{"name":"角色姓名","fact":"current","regions":{"FOOTWEAR":[{"name":"red boots"}]}}]}</ad-wardrobe>';
- const ending='在正文之后始终输出一个 '+update+'。标准姓名与形态对应每个人；非默认形态要显式填写。只列结尾变化或首次确认的槽位，整部位已脱空用 []，局部仅改对应衣层。没有变化填写 {"updates":[]}。';
+ const ending='在正文之后始终输出一个 '+update+'。标准姓名与形态对应每个人；非默认形态要显式填写。只列结尾变化或首次确认的槽位，整部位已脱空用 []，局部仅改对应衣层。正文明确确认某人已把衣物全脱掉时，必须把该人物的全部衣物槽显式清空，不得只记录其中一两件。保留正文明确仍穿戴的例外，未完成的动作仅记录实际进度。没有变化填写 {"updates":[]}。';
  if(options.changesOnly)return [
   ...(known.length?['【本轮开场的衣着】'+JSON.stringify(known)]:[]),
   '正文结尾的实际穿着与开场不同时，在正文后用以下格式只记录变化的部位或衣层。无变化省略。'+update

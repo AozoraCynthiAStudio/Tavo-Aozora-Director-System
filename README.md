@@ -4,13 +4,17 @@
 
 ## 安装与使用
 
-从 [最新发布](https://github.com/AozoraCynthiAStudio/Tavo-Aozora-Director-System/releases/latest) 下载 `.tpg` 安装包，在 Tavo 的插件管理中导入。进入聊天后，在输入菜单选择「导演下一幕」或「设计人物外观」。聊天悬浮按钮可以打开图片卡片，侧栏可以打开导演设置。配置示例和图标说明见插件内的「教程」。
+从 [最新发布](https://github.com/AozoraCynthiAStudio/Tavo-Aozora-Director-System/releases/latest) 下载 `.tpg` 安装包，在 Tavo 的插件管理中导入。进入聊天后，在输入菜单选择「导演下一幕」或「设计人物外观」。聊天悬浮按钮可以打开图片卡片，侧栏可以打开导演设置。首次打开时会弹出可跳过的教程，之后可以从「导演设置 → 教程」重看。
 
 ## 生图服务
 
 初次安装默认选择 NAI 4.5 Full。静态生图还支持 NAI 5 Full、Seedream 5.5、GPT Image 和通用 · Tavo。可在「画风」页选择内置预设，也支持自建、导入和导出。
 
 NAI 4.5、NAI 5、Seedream 和 GPT Image 可在「动态」页独立设置图生图和双帧动态所用的 API。请选择支持对应编辑请求的服务商。动态 CG 由原图和一张变化帧交替播放，使用费用以渠道报价为准。
+
+## 辅助文本 API
+
+从「导演 → 辅助文本 API」选择沿用 Tavo 当前模型，或单独配置文本服务。补图、画面调整、图生图、动态 CG 和角色登记所需的独立文本请求使用此设置。随剧情同轮生成的正文沿用 Tavo，重抽和新增候选沿用已有方案。
 
 ## 人物档案与图片
 

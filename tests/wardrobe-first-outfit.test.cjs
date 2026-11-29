@@ -16,7 +16,7 @@ test('first pictured socks persist through an omitted ending block, reload and a
 });
 
 test('explicitly absent socks persist and remain constrained when visible outfit selection omits them',async()=>{
- const f=fixture();await f.app.load();
+ const f=fixture();await f.app.load();await f.app.saveConfig({shot:'full'});
  await turn(f,{body:'她穿着连衣裙和凉鞋，没穿袜子。',plan:plan({FULL:[g('white dress')],LEGWEAR:[],FOOTWEAR:[g('sandals')]})});
  await turn(f,{mid:4,body:'她仍站在窗边。',plan:plan({})});
  assert.deepEqual(f.app.snapshot().wardrobe[0].equipment.LEGWEAR,[]);

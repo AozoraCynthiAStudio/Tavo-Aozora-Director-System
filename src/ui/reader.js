@@ -13,6 +13,12 @@ window.ADirectorCreateReader=function(tavo,api){
  const housing=document.createElement('div');housing.className='pp-housing';housing.setAttribute('aria-hidden','true');
  const top=surface.querySelector('.ar-top'),floor=surface.querySelector('#ar-floor'),closeButton=surface.querySelector('#ar-close');
  mast.append(closeButton);surface.querySelector('.ar-stage').prepend(top);const headingMeta=document.createElement('div');headingMeta.className='ar-heading-meta';headingMeta.append(heading.querySelector('small'),floor);heading.append(headingMeta);
+ const profileButton=document.createElement('button');
+ profileButton.id='ar-profiles';profileButton.type='button';profileButton.className='ad-photo-control';
+ profileButton.title='人物档案';profileButton.setAttribute('aria-label','人物档案');
+ profileButton.append(document.querySelector('#addock-characters-button svg').cloneNode(true));
+ profileButton.onclick=()=>api.profiles?.();
+ surface.querySelector('#ar-directory').before(profileButton);
  const history=surface.querySelector('#ar-directory');history.replaceChildren(document.querySelector('#addock-history-button svg').cloneNode(true));history.className='ad-photo-control';history.setAttribute('aria-label','历史目录');history.title='历史目录';
  surface.querySelector('#ar-settings').className='ad-photo-control';
  surface.prepend(mast,paper,heading);surface.append(ribbon);canvas.append(screen,surface,housing);frame.append(canvas);el.append(frame);

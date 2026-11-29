@@ -66,14 +66,15 @@ test('alpha235: story-CG DNA changes remain image-local and cannot detach an exi
   await turn(f,{mid:236,body:'她站在窗边。',plan:sourcePlan});
   const before=await f.app.readRecord(236),source=before.images[0];
   f.tavo.generate=async()=>JSON.stringify({changes:[{index:0,identity:'adult woman, silver hair'}],wardrobeUpdates:[]});
-  await assert.rejects(f.app.tune(236,source.id,'把头发改成银色'),{code:'TUNING_NO_VISIBLE_CHANGE',message:/没有可应用的画面变化/});
+  await f.app.tune(236,source.id,'把头发改成银色');
   const retained=await f.app.readRecord(236);
-  assert.equal(retained.images.length,1);
+  assert.equal(retained.images.length,2);
+  assert.equal(f.calls,2);
   assert.deepEqual(retained.images[0].plan.characters[0].registrationDNA,source.plan.characters[0].registrationDNA);
   f.tavo.generate=async()=>JSON.stringify({dnaChanges:[{index:0,slots:{hair:'long silver hair'}}],wardrobeUpdates:[]});
   await f.app.tune(236,source.id,'把头发改成银色');
   const after=await f.app.readRecord(236),candidate=after.images.at(-1);
-  assert.equal(after.images.length,2);assert.match(candidate.prompt,/long silver hair/);
+  assert.equal(after.images.length,3);assert.match(candidate.prompt,/long silver hair/);
   assert.match(source.plan.characters[0].identity,/long black hair/);
   assert.deepEqual(f.app.snapshot().profiles,[]);
  }finally{f.app.close();}
@@ -114,4 +115,25 @@ test('alpha235: no-plan supplement action is wired from both current card and hi
  assert.match(reader,/supplement=action==='add'&&!record\?\.plan&&!item&&recoverableScene/);
  assert.match(appSource,/async function supplement\(mid,sceneRequest=''/);
  assert.match(appSource,/return generate\(key,true,null,plan,'append',\{supplement:true/);
+});
+
+test('character tuning submits a valid candidate even when visible fields remain the same',async()=>{
+ const f=fixture();
+ try{
+  await f.app.load();
+  const equipment=Core.Wardrobe.normalizeEquipment(empty());
+  const registrationDNA=Core.DNA.snapshot({hair:'long black hair',eyes:'brown eyes'});
+  const actor={name:'林清雪',form:'默认形态',identity:Core.DNA.snapshotIdentity(registrationDNA),registrationDNA,equipment};
+  const sourcePlan={scene:'medium close-up, woman by the window',characters:[actor]};
+  f.messages.set(238,{id:238,role:'assistant',content:'静态画面。'});
+  await f.store.mutateRecord(238,r=>({...r,kind:'character_intro',plan:sourcePlan,images:[{id:'source',kind:'character_intro',plan:sourcePlan}]}));
+  f.tavo.generate=async()=>JSON.stringify({dnaChanges:[],wardrobeUpdates:[]});
+  await f.app.tune(238,'source','把头发稍微修短');
+  const after=await f.app.readRecord(238);
+  assert.equal(f.calls,1);
+  assert.equal(after.images.length,2);
+  assert.equal(after.images[0].id,'source');
+  assert.deepEqual(after.images[0].plan,sourcePlan);
+  assert.deepEqual(f.app.snapshot().profiles,[]);
+ }finally{f.app.close();}
 });

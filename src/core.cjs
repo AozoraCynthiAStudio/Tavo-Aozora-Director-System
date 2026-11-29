@@ -13,7 +13,7 @@ const RuleCompiler=typeof require==='function'?require('./director-rules.cjs'):D
 // Pure protocol / composition. No host, DOM, storage or provider requests.
 const Budget=typeof require==='function'?require('./prompt-budget.cjs'):DirectorBudget;
 const DNA=typeof require==='function'?require('./identity-dna.cjs'):DirectorDNA;
-const VERSION = '1.9.5';
+const VERSION = '2.1.9';
 const NAI_GROUP_DETAIL_THRESHOLD = 2;
 const DEFAULTS = {format:'nai45',shot:'near',ratio:'api',styleId:'',seedFixed:false,seedValue:'',autoGenerate:true,autoExpand:false};
 const clean = x => String(x ?? '').trim();
@@ -57,11 +57,9 @@ function imageServiceMode(value={}){
  return 'unknown';
 }
 function supportsNaiImageEdit(image,currentConfig={}){
- if(imageServiceMode(currentConfig)!=='nai45')return false;
- const source=image?.config&&typeof image.config==='object'?image.config:image||{};
- const mode=imageServiceMode(source);
- const naiSyntax=/^nai45(?:-|$)/i.test(clean(image?.syntax)),existingMotion=!!image?.motion?.sourcePointer;
- return mode==='nai45'||(mode==='unknown'&&(naiSyntax||existingMotion));
+ if(seedService(currentConfig)!=='nai45')return false;
+ const source=imageSeedService(image);
+ return source==='nai45'||(!source&&!!image?.motion?.sourcePointer);
 }
 function supportsReferenceEdit(config){return ['nai5','seedream','gpt-image'].includes(config?.imageService);}
 function supportsTextImageEdit(image){return !!image?.plan;}
@@ -77,15 +75,33 @@ function styleSupports(style,format,service){
 function seedService(config={},syntax=''){
  const service=clean(config?.imageService);
  if(service==='hamubox')return 'seedream';
- if(['seedream','gpt-image'].includes(service))return service;
+ if(['nai45','nai5','generic','seedream','gpt-image'].includes(service))return service;
+ if(['official','relay'].includes(service))return 'nai45';
  if(!service&&syntax==='nai5-pipe')return 'nai5';
  const mode=imageServiceMode(config);
  return mode==='unknown'?(syntax==='nai45-pipe'?'nai45':'generic'):mode;
 }
-function imageServiceChange(image,currentConfig,recordConfig){
- const source=seedService(image?.config||recordConfig,image?.syntax);
+function imageSeedService(image){
+ if(!image)return null;
+ const audit=image.requestAudit?.promptTransportAudit;
+ const transport=image.requestAudit?.method||audit?.transport;
+ if(transport==='gpt-image-direct'||transport==='gpt-image-via-tavo')return 'gpt-image';
+ if(['seedream-direct','seedream-via-tavo','seedream-sync','seedream-async','hamubox-direct'].includes(transport))return 'seedream';
+ if(transport!=='novelai-direct'&&clean(image.config?.imageService))return seedService(image.config);
+ for(const syntax of [audit?.syntax,image.syntax]){
+  if(syntax==='nai5-pipe')return 'nai5';
+  if(syntax==='nai45-pipe')return 'nai45';
+ }
+ if(Object.hasOwn(STYLE_FORMAT_LABELS,image.service))return image.service;
+ if(image.config?.imageService||image.config?.format)return seedService(image.config);
+ if(audit?.format==='nai45'||transport==='novelai-direct')return 'nai45';
+ if([audit?.syntax,image.syntax].some(syntax=>syntax==='generic-natural-language'))return 'generic';
+ return null;
+}
+function imageServiceChange(image,currentConfig){
+ const source=imageSeedService(image);
  const current=seedService(currentConfig);
- return source===current?null:{source,current};
+ return !source||source===current?null:{source,current};
 }
 function favoriteSeedService(favorite){
  if(Object.hasOwn(STYLE_FORMAT_LABELS,favorite.service))return favorite.service;
@@ -109,7 +125,7 @@ function normalizedPlan(value){
     if(!name||!identity)throw Error('人物姓名与外貌提示词不可为空');
     const key=name.normalize('NFKC').toLowerCase()+'|'+form.normalize('NFKC').toLowerCase();
     if(seen.has(key))throw Error('重复的人物身份');seen.add(key);
-    return Wardrobe.normalizeCharacter({name,form,identity,portraitAppearance:clean(p.portraitAppearance).slice(0,600),nai5Face:p.nai5Face,...(registrationDNA?{registrationDNA}:{}),...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{}),...(frameSelection?{frameSelection}:{}),equipment:p.equipment,...(p.relation!==undefined?{relation:VisualProtocol.relation(p.relation)}:{})});
+    return Wardrobe.normalizeCharacter({name,form,identity,portraitAppearance:clean(p.portraitAppearance).slice(0,600),referenceCharacter:clean(p.referenceCharacter).slice(0,160),nai5Face:p.nai5Face,...(registrationDNA?{registrationDNA}:{}),...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{}),...(frameSelection?{frameSelection}:{}),equipment:p.equipment,...(p.relation!==undefined?{relation:VisualProtocol.relation(p.relation)}:{})});
   });
   const directorSummary=VisualProtocol.directorSummary(value.directorSummary),sourceExcerpt=VisualProtocol.sourceExcerpt(value.sourceExcerpt);
   return {scene,characters,...(directorSummary?{directorSummary}:{}),...(sourceExcerpt!==undefined?{sourceExcerpt}:{}),...(Array.isArray(value.fragments)?{fragments:value.fragments.slice(0,6)}:{}),...(clean(value.description)?{description:clean(value.description).replace(/\s*\n\s*/g,' ').slice(0,600)}:{})};
@@ -126,10 +142,10 @@ function reuseRegisteredIdentity(plan,request={},profiles=[]){
   const profile=Height.profileFor(actor,profiles);if(!profile)return actor;
   const registrationDNA=withoutScenePropsDNA(profile.registrationDNA);
   // Legacy flat profiles are reused verbatim, never classified by local word lists.
-  if(!registrationDNA){const ignoredSlots=Object.keys(DNA.overrides(actor.appearanceOverrides));const identity=Wardrobe.sceneProp.test(profile.identity)?withoutScenePropsIdentity(profile.identity):clean(profile.identity);if(!identity)return actor;audit.push({name:actor.name,form:actor.form,field:'identity',source:'registered-verbatim',...(ignoredSlots.length?{ignoredSlots}:{})});const {registrationDNA:ignored,appearanceOverrides:ignoredChanges,...rest}=actor;return {...rest,identity};}
+  if(!registrationDNA){const ignoredSlots=Object.keys(DNA.overrides(actor.appearanceOverrides));const identity=Wardrobe.sceneProp.test(profile.identity)?withoutScenePropsIdentity(profile.identity):clean(profile.identity);if(!identity)return actor;audit.push({name:actor.name,form:actor.form,field:'identity',source:'registered-verbatim',...(ignoredSlots.length?{ignoredSlots}:{})});const {registrationDNA:ignored,appearanceOverrides:ignoredChanges,...rest}=actor;return {...rest,identity,referenceCharacter:profile.referenceCharacter};}
   const appearanceOverrides=DNA.overrides(actor.appearanceOverrides),identity=DNA.renderIdentity(registrationDNA,appearanceOverrides);
   audit.push({name:actor.name,form:actor.form,field:'identity',source:'registered-snapshot',overriddenSlots:Object.keys(appearanceOverrides)});
-  return {...actor,registrationDNA,identity,...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{})};
+  return {...actor,registrationDNA,identity,referenceCharacter:profile.referenceCharacter,...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{})};
  });
  return {plan:{...plan,characters},audit};
 }
@@ -368,7 +384,7 @@ function completeDraft(draft,request,profiles){
    :candidateDNA(visualValue(actor.identity));
   const identity=visualValue(actor.identity).replace(/\bregistered appearance\b\s*,?\s*/gi,'').trim()
     ||clean(profile?.identity)||DNA.snapshotIdentity(profile?.registrationDNA)||DNA.snapshotIdentity(registrationDNA)||'person';
-  characters.push({name:canonicalName,form,identity,portraitAppearance:visualValue(actor.portraitAppearance),registrationDNA,appearanceOverrides:repairOverrides(actor.appearanceOverrides),frameSelection:VisualProtocol.frameSelection(actor.frameSelection),equipment:repairEquipment(actor.equipment),relation:VisualProtocol.relation(actor.relation)||undefined});
+  characters.push({name:canonicalName,form,identity,referenceCharacter:target?clean(request.referenceCharacter).slice(0,160):undefined,portraitAppearance:visualValue(actor.portraitAppearance),registrationDNA,appearanceOverrides:repairOverrides(actor.appearanceOverrides),frameSelection:VisualProtocol.frameSelection(actor.frameSelection),equipment:repairEquipment(actor.equipment),relation:VisualProtocol.relation(actor.relation)||undefined});
  }
  return {...draft,scene:visualValue(draft.scene),characters};
 }
@@ -401,7 +417,8 @@ function validateDirectorPlan(plan,request,sourcePlan){
 function readDirectorOutput(output,request,profiles=[]){
  const {draft,ambiguous}=directorDraft(output);
  try{
-  const plan=normalizedPlan(correctCountTags(completeDraft(draft,request,profiles),request));
+  const directed=correctCountTags(completeDraft(draft,request,profiles),request);
+  const plan=normalizedPlan(applyShotPreference(directed,request));
   if(!/[a-z\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/iu.test(plan.scene))throw Error('导演未返回可用的场景内容');
   return {plan,draft};
  }catch(error){return {draft,error:error.message};}
@@ -520,10 +537,11 @@ function positiveCue(text,pattern){
 }
 function applyShotPreference(plan,request={}){
  const cfg=settings(request.config||{}),pictureRequest=typeof request==='string'?request:clean(request.request);
- const fullCue=/(?:全身|头到脚|full[- ]body|head[- ]to[- ]toe)/gi;
+ const fullCue=/(?:^\s*全身\s*$|全身\s*(?:镜头|构图|取景|照|像|入镜|入画|同框|优先|景别)|(?:拍|展示|拍到|看到|看清|露出|画出)\s*(?:人物的)?全身(?![\p{L}])|从头到脚|头到脚(?:完整|入|都)|\bfull[- ]body(?:\s+(?:group shot|shot|framing|view|portrait|composition)|(?=\s*(?:$|[,.!?;])))|\bhead[- ]to[- ]toe(?:\s+(?:framing|shot|in frame)|(?=\s*(?:$|[,.!?;]))))/giu;
  const cropCue=/(?:特写|近景|半身|腰部以上|胸口以上|上半身|局部裁切|只拍(?:脸|头|手|脚|腿|腰|胸|肩|背|局部)|只显示(?:脸|头|手|脚|腿|局部)|close[- ]up|medium shot|mid shot|waist[- ]up|upper[- ]body(?: shot| framing)?|bust shot|headshot|cowboy shot|three[- ]quarter shot|knee[- ]up|thigh[- ]up|torso[- ]only|hands?[- ]only|feet?[- ]only)/gi;
  const negativeFull=/(?:不要|别|不想(?:要)?|不必|不需要|无需|避免|禁止|not|no|don't(?:\s+(?:want|use|show))?|do not(?:\s+(?:want|use|show))?|avoid|without)\s*(?:a\s+|the\s+)?(?:全身|头到脚|full[- ]body|head[- ]to[- ]toe)/gi;
- if(!(cfg.shot==='full'||positiveCue(pictureRequest,fullCue))||positiveCue(pictureRequest,negativeFull)||positiveCue(pictureRequest,cropCue))return plan;
+ const wantsFull=(cfg.shot==='full'||positiveCue(pictureRequest,fullCue))&&!positiveCue(pictureRequest,negativeFull)&&!positiveCue(pictureRequest,cropCue);
+ if(!wantsFull)return plan;
  const framePrefix=/^(?:(?:a|the)\s+)?(?:(?:extreme|tight|medium)\s+)?(?:close[- ]up(?: shot)?|waist[- ]up(?: framing| shot)?|upper[- ]body(?: shot| framing| view)?|bust shot|headshot|knee[- ]up|thigh[- ]up|three[- ]quarter shot|cowboy shot|medium(?: group)? shot|mid shot)(?:\s+(?:of|on)\s+)?/i;
  const tags=PromptAdapters.splitTags(clean(plan.scene)).map(tag=>clean(tag.replace(framePrefix,''))).filter(Boolean),existing=tags.join(', '),cue=[];
  if(!/\b(?:full[- ]body|full figure)\b/i.test(existing))cue.push('full-body shot');
@@ -544,9 +562,10 @@ function compose(plan,style={},config={}){
   style=neutralBuiltinStyle(style);
   const cfg=settings(config),resolved=resolveFragments(normalizedPlan(plan));
   if((style.id||style.format||cfg.imageService==='nai5')&&!styleSupports(style,cfg.format,cfg.imageService))style={};
-  const relativeHeightCue=Projection.sceneCrop(resolved.scene)==='hands'?'':Height.relativeCue(resolved,cfg.format);
+  const crop=Projection.sceneCrop(resolved.scene);
+  const relativeHeightCue=crop==='hands'?'':Height.relativeCue(resolved,cfg.format,crop);
   if(relativeHeightCue)resolved.scene=[resolved.scene,relativeHeightCue].filter(Boolean).join(', ');
-  const projection=Projection.project(resolved,cfg.format),body=BodyRelations.compile(projection.plan,cfg.format,projection.audit.crop),p=body.plan,positive=clean(style.positive);
+  const projection=Projection.project(resolved,{visibleHeightCue:!!relativeHeightCue}),body=BodyRelations.compile(projection.plan,cfg.format,projection.audit.crop),p=body.plan,positive=clean(style.positive);
   if(relativeHeightCue)projection.audit.relativeHeightCue=relativeHeightCue;
   const outfitContext={scene:p.scene,crop:projection.audit.crop,format:cfg.format,multipleActors:p.characters.length>1};
   const group=cfg.format==='nai45'&&Math.max(p.characters.length,naiClearSubjectTagCount(p.scene)||0)>NAI_GROUP_DETAIL_THRESHOLD;
@@ -563,6 +582,10 @@ function compose(plan,style={},config={}){
   const options={};if(cfg.ratio!=='api')options.aspectRatio=cfg.ratio;if(cfg.imageService==='official'){for(const k of ['width','height'])if(!Number.isInteger(cfg[k])||cfg[k]<64||cfg[k]>2048||cfg[k]%64)throw Error('宽高须为64–2048之间的64倍数');if(cfg.width*cfg.height>3145728)throw Error('尺寸总像素超出限制');delete options.aspectRatio;options.extraBody={width:cfg.width,height:cfg.height};}
   if(style.useNegative&&clean(style.negative))options.negativePrompt=clean(style.negative);
   const languageAudit=PromptValidation.validate(p,style);
+  for(const actor of p.characters){
+    const reference=clean(actor.referenceCharacter).replace(/[<>|{}\[\]:;,，；]/g,' ').replace(/\s+/g,' ').trim();
+    if(reference)actor.identity=[actor.identity,reference].filter(Boolean).join(', ');
+  }
   const seedream=isPhotorealDirect(cfg);
   const nai5=cfg.imageService==='nai5';
   const composed=PromptAdapters.compile(p,{...style,positive},cfg.format,{seedream,nai5,photoModel:cfg.imageService==='gpt-image'?'gpt-image':seedream?'seedream':null,photoCrop:projection.audit.crop}),prompt=composed.prompt;
@@ -641,7 +664,7 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
       : '本轮明确要求 '+cast.target+' 位清晰主体同框。采用能容纳全员和读清主要动作的最小景别，保留明确指定的机位。'
     : cfg.shot==='full'
     ? '本轮镜头范围：全身。没有玩家明确指定局部或近景裁切时，Scene必须以 full-body shot、head-to-toe framing 明确取景，主要人物从头到脚完整入画，头顶和双脚都在画面内。不得用 medium shot、portrait、waist-up 或近景代替。人物仍占据主要画面。'
-     : '本轮镜头范围：近景优先。按动作焦点选择最小可读区域，优先选择腰部以上或关键局部，只有姿势、支撑、多人空间关系或玩家明确要求需要时才扩大到全身或远景。脸只在动作或情绪需要时入画。室外、广场、旷野、大厅等开阔地点只说明所在空间；除非玩家明确要展示全景，或主要动作确实需要交代远近位置，否则保持主体占据画面主要面积。人物半身近景在 Scene 开头同时写 medium close-up 和 waist-up framing，局部镜头则写明确的部位与裁切。选定一个景别，后面不再加 wide shot、establishing shot、panoramic view 或 distant subject 等互相冲突的构图词。不要用含糊的 medium distance 代替人物裁切；如有远景物体，写明它在背景中的位置，不改变人物的取景。已有地点时在当前画幅内用一处具体可见环境线索及实际光线交代地点，可放在虚化背景中，不要改成空白背景。先调整相机机位和朝向；主动作仍看不清时，只扩大到读懂主要动作所需的最小范围。';
+     : '本轮镜头范围：近景优先。按动作焦点选择最小可读区域，优先选择腰部以上或关键局部，身高差、体型差和普通站位用头肩高度、视线与同框参照表现，不能因此改成全身。明确要求全身时按指定构图。若关键动作确实依赖同一帧看清从头到脚的姿势、足部落点与上身动作的配合，或无法用局部镜头交代的完整身体关系，才选全身；否则保留能看懂动作的最近景别。脸只在动作或情绪需要时入画。室外、广场、旷野、大厅等开阔地点只说明所在空间；除非玩家明确要展示全景，或主要动作确实需要交代远近位置，否则保持主体占据画面主要面积。人物半身近景在 Scene 开头同时写 medium close-up 和 waist-up framing，局部镜头则写明确的部位与裁切。选定一个景别，后面不再加 wide shot、establishing shot、panoramic view 或 distant subject 等互相冲突的构图词。不要用含糊的 medium distance 代替人物裁切；如有远景物体，写明它在背景中的位置，不改变人物的取景。已有地点时在当前画幅内用一处具体可见环境线索及实际光线交代地点，可放在虚化背景中，不要改成空白背景。先调整相机机位和朝向；主动作仍看不清时，只扩大到读懂主要动作所需的最小范围。';
   const texts=[
     '【Aozora导演 · 本轮任务】',
     savedReply?'为已保存回复新增画面：先按要求确定采用正文选景或独立画面，再安排镜头，只输出视觉块。':visualOnly?'从已完成的本轮内容选一个画面，只输出视觉块。':nextTurn?'先结合上下文和玩家要求定下一帧，先输出画面块，再写正文。':staticFrame?'先确定静帧，输出视觉块，再在块外写同一画面的中文正文。':(story&&!character?'先结合上文和玩家要求确定要画的定格，再围绕同一幕写正文。':'按本轮要求输出画面方案。'),
@@ -653,11 +676,12 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
     PhysicalState.scaleInstruction(request.physicalState),
     '两位参与者有已知体型差且当前镜头可见时，在 Scene 中写清谁更宽厚或更纤细，并用一处同框的肩、躯干或肢体对比表现；沿用玩家指定的取景。',
     DNA.instruction,
+    ...(character&&clean(request.referenceCharacter)?['玩家指定的外观参考（作品名与角色名）：'+JSON.stringify(clean(request.referenceCharacter)),'用它理解人物外观，玩家明确要求的外观变化优先。']:[]),
     '【本轮有效的已登记人物】',
     JSON.stringify(registered),
     '【本轮摄影机取景设置】',
     framingInstruction,
-    ...(cast?.limit!=null?['玩家本轮要求最多 '+cast.limit+' 位清晰主体，按指定人数组织构图。']:[]),
+    ...(cast?.limit!=null?['玩家本轮要求最多 '+cast.limit+' 位清晰主体，按指定人数组织构图。']:cfg.imageService==='nai45'||cfg.format==='nai45'&&cfg.imageService!=='nai5'?['NAI 4.5 的本帧默认只选择最值得画的两人作为清晰出镜主体（单人场景仍为一人）。其他人物保留在剧情里；只有画面要求明确提出更多人时才安排更多主体同框。']:[]),
     '玩家明确指定的机位、景别、只拍的身体部位、不露脸要求和入镜人物优先。脸不是默认必须入画。明确要求身体局部时，Scene开头写清局部裁切边界，只描述实际可见部位；不为身份辨认、脸部DNA或近景偏好向上扩大到头脸。',
     cfg.directorFrame
       ? '本轮实际出图尺寸：'+cfg.directorFrame.width+' × '+cfg.directorFrame.height+' 像素（'+(cfg.directorFrame.width===cfg.directorFrame.height?'方图':cfg.directorFrame.width>cfg.directorFrame.height?'横图':'竖图')+'）。按此画幅安排构图，保留玩家指定的画面内容。'
@@ -754,7 +778,7 @@ function generationRecord(record,image,detail=false,events=[]){
  });
 }
 function staticCaption(request,plan={}){const label=clean(plan.description)||clean(request.request)||(request.kind==='character_intro'?clean(request.targetName)+' · '+(clean(request.targetForm)||'默认形态'):'由导演选择当前画面');return '【静态画面】'+escapeHtml(label);}
-const Core={reuseRegisteredIdentity,withoutScenePropsDNA,resolveFragments,stripSeedreamAppearanceLeak,VERSION,DEFAULTS,HAMUBOX_MODELS,HAMUBOX_DEFAULT,seedreamSize,SEEDREAM_QUICK_SIZES,GPT_IMAGE_SIZES,GPT_IMAGE_OFFICIAL_ENDPOINT,IMAGE_CONNECTION_PRESETS,gptImageLegacyModel,gptImageSize,isSeedream,isPhotorealDirect,styleFormat,styleMatches,styleSupports,STYLE_FORMAT_LABELS,clean,id,fingerprint,settings,imageServiceMode,supportsNaiImageEdit,supportsReferenceEdit,supportsTextImageEdit,hasMotionOrigin,seedService,imageServiceChange,favoriteSeedService,seedValue,normalizedPlan,naiClearSubjectTagCount,validateCastLimit,cleanDirectorInput,inputMarker,parseVisual,readSaved,readableBlock,referenceBlock,storyText,escapeHtml,compose,confirmedSeed,buildInstruction,applyShotPreference,staticCaption,generationRecord,redactRecord};
+const Core={reuseRegisteredIdentity,withoutScenePropsDNA,resolveFragments,stripSeedreamAppearanceLeak,VERSION,DEFAULTS,HAMUBOX_MODELS,HAMUBOX_DEFAULT,seedreamSize,SEEDREAM_QUICK_SIZES,GPT_IMAGE_SIZES,GPT_IMAGE_OFFICIAL_ENDPOINT,IMAGE_CONNECTION_PRESETS,gptImageLegacyModel,gptImageSize,isSeedream,isPhotorealDirect,styleFormat,styleMatches,styleSupports,STYLE_FORMAT_LABELS,clean,id,fingerprint,settings,imageServiceMode,supportsNaiImageEdit,supportsReferenceEdit,supportsTextImageEdit,hasMotionOrigin,seedService,imageSeedService,imageServiceChange,favoriteSeedService,seedValue,normalizedPlan,naiClearSubjectTagCount,validateCastLimit,cleanDirectorInput,inputMarker,parseVisual,readSaved,readableBlock,referenceBlock,storyText,escapeHtml,compose,confirmedSeed,buildInstruction,applyShotPreference,staticCaption,generationRecord,redactRecord};
 Core.hasUntranslatedPromptText=PromptValidation.hasUntranslatedText;
 Core.frameCompressionPrompt=PromptAdapters.frameCompressionPrompt;
 Core.inspectStoryGrounding=inspectStoryGrounding;

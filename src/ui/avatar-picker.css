@@ -114,3 +114,5 @@
 }
 #ad-avatar-crop .ph-pop-card.ad-avatar-crop-card footer .ad-avatar-use:disabled{opacity:.45}
 #ad-avatar-crop .ph-pop-card.ad-avatar-crop-card button:not(:disabled):active{transform:translateY(1px)}
+.ph-pop-card :is(#ad-reference-row,.ad-registration-fields label) { margin-bottom: 6px; }
+.ph-pop-card :is(#ad-reference-row,.ad-registration-fields label) input { margin-top: 3px; }

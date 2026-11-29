@@ -2,7 +2,7 @@
   {
     "id": "nai45_modern_japanese_cg",
     "name": "现代动漫CG",
-    "positive": "1.15::mignon::, 0.8::fuzichoco::, 0.75::casino_(casinoep)::, 0.6::ashima_(roro046)::, 0.55::modare::, 1.2::konya_karasue::, 0.55::maccha (mochancc)::, 0.9::yd (orange maru)::, 2::ke-ta::, -4::artist collaboration::, year 2025, 1.1::realistic rendering, detailed textures, intricate details::",
+    "positive": "1.15::mignon::, 0.8::fuzichoco::, 0.75::casino_(casinoep)::, 0.6::ashima_(roro046)::, 0.55::modare::, 1.2::konya_karasue::, 0.55::maccha (mochancc)::, 0.9::yd (orange maru)::, 2::ke-ta::, -4::artist collaboration::, year 2025, 1.1::realistic rendering, detailed textures, intricate details::, game cg",
     "negative": "lowres, artistic error, worst quality, bad quality, very displeasing, jpeg artifacts, film grain, chromatic aberration, blurry, unfinished, multiple views, split view, clone, text, logo, watermark, artist name, bad face, bad anatomy, bad proportions, bad hands, missing finger, extra digits, fused fingers, extra limbs, long neck, bad feet, deformed, oily shiny skin, chibi",
     "useNegative": true,
     "format": "nai45"

@@ -17,7 +17,7 @@ const frames=[
  ['portrait',new RegExp('^(?:portrait|headshot|head shot|face close[- ]up)'+boundary,'i')],
  ['upper',new RegExp('^(?:upper[-_ ]body(?: shot| view| framing)?|waist[- ]up(?: framing| shot)?|medium close[- ]up(?: shot)?|bust shot)'+boundary,'i')],
  ['cowboy',new RegExp('^(?:medium shot|mid shot|cowboy shot|thigh up|knee up|three[- ]quarter shot)'+boundary,'i')],
- ['full',new RegExp('^(?:full[-_ ]body(?: shot| view| framing| composition| portrait)?|full figure|head to toe)'+boundary,'i')],
+ ['full',new RegExp('^(?:full[-_ ]body(?: shot| view| framing| composition| portrait)?|full figure|head[-_ ]to[-_ ]toe(?: framing| shot| view)?)'+boundary,'i')],
  ['wide',/^(?:wide shot|long shot|establishing shot|panoramic view)\b/i]
 ];
 const Adapters=typeof require==='function'?require('./prompt-adapters.cjs'):DirectorAdapters;
@@ -53,7 +53,7 @@ function readFrame(scene){
  return {crop,owner:crops.length?'director-plan':'unclassified-plan',faceOffFrame:explicitFaceOffFrame||bodyOnlyCue||bodyOnlyCrops.has(crop)};
 }
 // Render-time projection only. The stored identity and outfit remain available for other shots.
-function project(plan){
+function project(plan,{visibleHeightCue=false}={}){
  const frame=readFrame(plan.scene),removed=[];
  const narrow=['feet','hands','lower','torso','portrait','upper'].includes(frame.crop);
  const feetVisible=/\b(?:barefoot|bare feet|feet|foot|toes?|ankles?|shoes?|boots?|socks?|sandals?|heels?)\b/i.test(plan.scene);
@@ -62,7 +62,7 @@ function project(plan){
   const {name}=character;
   const parts=Adapters.splitTags(character.identity).map(clean);
   const hasStatureCue=/\b(?:taller|shorter|tall|short) (?:woman|man|girl|boy|person|stature)|\b(?:taller|shorter)\b|\b(?:height|size) difference\b/i.test(plan.scene+' '+character.identity);
-  const omitHeight=frame.crop!=='upper'||hasStatureCue;
+  const omitHeight=frame.crop!=='upper'||hasStatureCue||visibleHeightCue;
   const identity=parts.map(part=>{
     if(frame.crop==='hands'){
      if(handIdentity(part))return part;

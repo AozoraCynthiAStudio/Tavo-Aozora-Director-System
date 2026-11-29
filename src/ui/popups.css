@@ -47,6 +47,7 @@ dialog.ph-dialog[open]{visibility:visible;outline:none!important;border:0!import
 .ph-pop-card .ad-record-section pre{margin:0;padding:0;border:0;background:none;white-space:pre-wrap;overflow-wrap:anywhere;font:500 12px/1.85 'Microsoft YaHei',sans-serif}
 .ph-pop-card #ad-prompt-tabs button[aria-pressed=true]{border-bottom:2px solid #a42a43;color:#a42a43;font-weight:750}
 #ad-prompt .ph-pop-card footer{flex-wrap:wrap}
+#ad-seed-favorite .ph-pop-card footer{flex-wrap:wrap}
 #ad-prompt-export-status{color:#8b263b;font-size:12px;margin:8px 0 0}
 
 /* Keep long diagnostic text readable at the same scale as a short log. */
@@ -91,3 +92,9 @@ dialog.ph-dialog[open] {
 
 .ad-tune-switches{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0 12px}
 #addock-tune-source-shot[hidden]{display:none!important}
+#ad-next[data-request-kind="story_cg"] .ph-pop-card #ad-request,
+#addock-tune-dialog .ph-pop-card #addock-tune-request,
+#addock-scene-dialog .ph-pop-card #addock-scene-request {
+  min-height: 122px;
+  height: 122px;
+}

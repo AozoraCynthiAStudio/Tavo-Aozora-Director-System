@@ -22,18 +22,6 @@
   const label={settings:'导演',profiles:'角色',styles:'画风',seeds:'Seed',api:'动态',logs:'记录',frame:'尺寸',params:'参数',gallery:'图库',tutorial:'教程'}[button.dataset.studioNav];
   button.setAttribute('aria-label',label);
  }
- const tutorialIconSources={
-  profiles:['addock-characters-button','.addock-line-icon'],
-  history:['addock-history-button','.addock-line-icon'],settings:['addock-config','.addock-line-icon'],
-  reroll:['addock-generate','.addock-action-refresh'],add:['addock-add','.addock-line-icon'],
-  tune:['addock-tune','.addock-line-icon'],register:['addock-dna-open','.addock-line-icon'],
-  motion:['addock-motion','.addock-line-icon'],delete:['addock-keep','.addock-line-icon']
- };
- for(const slot of document.querySelectorAll('[data-tutorial-icon]')){
-  const source=tutorialIconSources[slot.dataset.tutorialIcon],button=source&&$(source[0]),svg=button?.querySelector(source[1]);
-  if(!svg)continue;
-  const icon=svg.cloneNode(true);icon.removeAttribute('hidden');icon.setAttribute('aria-hidden','true');icon.classList.add('tutorial-inline-icon');slot.replaceChildren(icon);
- }
  // Home controls retain their IDs and listener-bearing nodes.
  const home=$('studio-home');home.classList.add('controls','pp-home');
  home.querySelector('.film-mode').classList.add('pp-home-mode');
@@ -130,8 +118,6 @@
   ui.classList.toggle('seed-studio',page==='seeds');
   ui.classList.toggle('motion-studio',page==='api');
   ui.classList.toggle('logs-studio',page==='logs');
-  ui.classList.toggle('tutorial-studio',page==='tutorial'||page==='tutorial-motion');
-  ui.classList.toggle('tutorial-motion-studio',page==='tutorial-motion');
   ui.classList.toggle('size-studio',!$('studio-frame-panel').hidden);
   ui.classList.toggle('params-studio',relay.dataset.filmView==='params'&&!relay.hidden);
   ui.classList.toggle('static-api-studio',(!relay.hidden&&relay.dataset.filmView!=='params')||$('studio-hamubox-fields')?.hidden===false);
@@ -149,9 +135,8 @@
   for(const wrap of root.querySelectorAll('.ad-style-preset:not([data-pp-ready])')){
    wrap.dataset.ppReady='true';wrap.classList.add('style-tile');
    const card=wrap.querySelector('.ad-style-preset-card');card.classList.add('style-select');
-   const artwork=card.querySelector('.studio-preset-cover');
-   if(artwork)artwork.classList.add('pp-style-art');
-   const name=card.querySelector('strong'),model=card.querySelector('.ad-style-model');
+   const name=card.querySelector(':scope > strong'),model=card.querySelector('.ad-style-model');
+   name.title=name.textContent;
    const meta=make('span','style-meta');meta.append(name);if(model)meta.append(model);card.append(meta);
    card.querySelectorAll('.ad-style-card-top,.ad-style-card-number').forEach(el=>el.hidden=true);
    wrap.querySelector('.city-style-actions').classList.add('style-card-tools');
