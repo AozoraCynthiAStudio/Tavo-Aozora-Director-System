@@ -778,6 +778,9 @@ function createApp(tavo,core,store,provider,assets,notify){
       await store.guard(t);if(sequence!==loadEpoch)return;
     }
     if(vtuber){
+      const previousNegative=vtuber.negative.replace(/,bad arms,no nipples$/,',loli,child body,small body,bad arms');
+      styles=styles.map(style=>style.id===vtuber.id&&style.negative===previousNegative
+        ?{...style,negative:vtuber.negative}:style);
       const order=new Map(assets.styles.filter(style=>style.format==='nai45').map((style,index)=>[style.id,index]));
       styles.sort((a,b)=>(order.get(a.id)??order.size)-(order.get(b.id)??order.size));
     }
