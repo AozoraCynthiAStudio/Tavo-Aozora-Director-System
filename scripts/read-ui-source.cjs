@@ -8,7 +8,7 @@ exports.read=(root,p)=>{
   for(const[id,key]of Object.entries(ids))covers[id]=asset('src/assets/style-cover-'+key+'.jpg');
   covers.generic_quality=asset('src/assets/style-cover-generic.svg');
   covers.seedream_soft_portrait=asset('src/assets/style-cover-seedream.jpg');
-  covers.nai45_modern_japanese_cg=asset('src/assets/style-cover-nai45-modern-japanese.jpg');
+  covers.nai45_vtuber_cg=asset('src/assets/style-cover-nai45-vtuber.jpg');
   covers.nai45_eastern_cinematic_cg=asset('src/assets/style-cover-nai45-eastern-cinematic.jpg');
   covers.nai5_signature_cg=asset('src/assets/style-cover-nai5-clear-cg-v183.jpg');
   covers.nai5_soft_gradient_anime=asset('src/assets/style-cover-nai5-soft-gradient-anime.jpg');

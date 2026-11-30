@@ -137,3 +137,86 @@ test('character tuning submits a valid candidate even when visible fields remain
   assert.deepEqual(f.app.snapshot().profiles,[]);
  }finally{f.app.close();}
 });
+
+test('legacy flat story appearance accepts a slot edit without registration',async()=>{
+ const f=fixture();
+ try{
+  await turn(f,{mid:362,body:'她坐在窗边，望着窗外。',plan:plan()});
+  const source=(await f.app.readRecord(362)).images[0];
+  assert.equal(source.plan.characters[0].registrationDNA,undefined);
+  f.tavo.generate=async()=>JSON.stringify({dnaChanges:[{index:0,slots:{hair:'silver hair'}}]});
+  const edited=await f.app.tune(362,source.id,'改成银发');
+  assert.equal(edited.images.length,2);
+  assert.equal(edited.images[0].plan.characters[0].identity,source.plan.characters[0].identity);
+  assert.equal(edited.images[1].plan.characters[0].identity,'adult woman, brown eyes, silver hair');
+  assert.deepEqual(f.app.snapshot().profiles,[]);
+ }finally{f.app.close();}
+});
+
+test('a legacy character candidate can be edited without pulling identity from the parent plan',async()=>{
+ const f=fixture();
+ try{
+  await f.app.load();
+  const parent=plan(),source=plan();
+  source.characters[0].form='便装';
+  f.messages.set(363,{id:363,role:'assistant',content:'候选画面。'});
+  await f.store.mutateRecord(363,r=>({...r,kind:'character_intro',plan:parent,images:[{id:'old',kind:'character_intro',plan:source}]}));
+  f.tavo.generate=async()=>JSON.stringify({dnaSnapshots:[{index:0,registrationDNA:{schema:1,slots:{hair:'silver hair'}}}]});
+  const result=await f.app.tune(363,'old','改成银发');
+  assert.equal(f.calls,1);
+  assert.equal(result.images[1].plan.characters[0].form,'便装');
+  assert.equal(result.images[1].plan.characters[0].identity,'adult woman, brown eyes, silver hair');
+  assert.equal(result.images[0].plan.characters[0].identity,source.characters[0].identity);
+ }finally{f.app.close();}
+});
+
+test('a flat model reply updates only stated traits in a structured candidate',async()=>{
+ const f=fixture();
+ try{
+  await f.app.load();
+  const source=plan();
+  source.characters[0].registrationDNA=Core.DNA.snapshot({hair:'long black hair',eyes:'brown eyes'});
+  f.messages.set(364,{id:364,role:'assistant',content:'候选画面。'});
+  await f.store.mutateRecord(364,r=>({...r,kind:'character_intro',plan:source,images:[{id:'current',kind:'character_intro',plan:source}]}));
+  f.tavo.generate=async()=>JSON.stringify({changes:[{index:0,identity:'silver hair'}]});
+  const result=await f.app.tune(364,'current','改成银发');
+  const slots=result.images[1].plan.characters[0].registrationDNA.slots;
+  assert.equal(slots.hair,'silver hair');
+  assert.equal(slots.eyes,'brown eyes');
+  assert.deepEqual(f.app.snapshot().profiles,[]);
+ }finally{f.app.close();}
+});
+
+test('a typo in a slot key is repaired without discarding useful edits',async()=>{
+ const f=fixture();
+ try{
+  await turn(f,{mid:365,body:'她坐在窗边，望着窗外。',plan:plan()});
+  const source=(await f.app.readRecord(365)).images[0];
+  f.tavo.generate=async()=>JSON.stringify({scene:'medium shot, a woman by the window, looking at a book',description:23,changes:[{index:99},{index:0,unused:true}],dnaChanges:[{index:99,slots:{hair:'red hair'}},{index:0,slots:{hiar:'silver hair',unknown:'unused',eyes:12}}]});
+  const edited=await f.app.tune(365,source.id,'改成银发，低头看书');
+  assert.equal(edited.images.length,2);
+  assert.match(edited.images[1].plan.scene,/looking at a book/);
+  assert.match(edited.images[1].plan.characters[0].identity,/brown eyes, silver hair/);
+ }finally{f.app.close();}
+});
+
+test('the model can rewrite appearance and scene together from the selected prompt',async()=>{
+ const f=fixture();
+ try{
+  const sourcePlan=plan();
+  sourcePlan.characters[0].registrationDNA=Core.DNA.snapshot({typeAge:'adult woman',hair:'long black hair',build:'soft curvy body, full bust'});
+  await turn(f,{mid:367,body:'她坐在窗边。',plan:sourcePlan});
+  const source=(await f.app.readRecord(367)).images[0];
+  f.tavo.generate=async prompt=>{
+   assert.match(prompt,/full bust/);
+   assert.match(prompt,/人物改为A罩杯/);
+   return JSON.stringify({scene:'medium shot, a woman waits on a train platform at night',changes:[{index:0,identity:'adult woman, long black hair, soft curvy body, small A-cup bust'}]});
+  };
+  const result=await f.app.tune(367,source.id,'人物改为A罩杯');
+  assert.match(f.compiled.at(-1).prompt,/train platform at night/);
+  assert.match(f.compiled.at(-1).prompt,/small A-cup bust/);
+  assert.doesNotMatch(f.compiled.at(-1).prompt,/full bust/);
+  assert.match(result.images.at(-1).plan.characters[0].identity,/long black hair/);
+  assert.match(result.images[0].plan.characters[0].identity,/full bust/);
+ }finally{f.app.close();}
+});

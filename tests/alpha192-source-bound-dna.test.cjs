@@ -13,13 +13,13 @@ test('alpha192 first-character design only allows extra5 for explicit card/world
  assert.match(instruction,/同一部位的颜色、形状等信息合并成一条/);
 });
 
-test('alpha192 story appearance and tuning instructions prioritize replacing slots and require user-requested extras',()=>{
+test('alpha192 story appearance retains DNA rules and tuning can rewrite the selected prompt',()=>{
  const instruction=Core.buildInstruction({id:'alpha192-story',kind:'story_cg',storyInput:'你好',style:{positive:'artist:test'},config:{format:'nai45'}},rules,[]);
  assert.match(instruction,/人物卡、世界书或玩家明确指定的特征/);
  assert.match(instruction,/AI自行补充的外貌不得触发超12槽/);
  const appSource=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/app.cjs'),'utf8');
- assert.match(appSource,/core.DNA.instruction/);
- assert.match(appSource,/独立新特征按统一人物DNA原则使用扩展槽/);
+ assert.match(appSource,/以原图实际生图提示词为底稿/);
+ assert.match(appSource,/原图没有的新特征直接补上/);
  assert.match(Core.DNA.instruction,/不机械翻译原句/);
 });
 

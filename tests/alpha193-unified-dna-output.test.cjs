@@ -36,7 +36,7 @@ test('alpha193 Aozora strips its own fields while preserving QR and archive mark
  assert.doesNotMatch(visible,/<ad-visual|<ad-wardrobe|登记DNA：/);
 });
 
-test('alpha193 microtuning receives the same DNA paragraph only once',async()=>{
+test('alpha193 microtuning receives the selected prompt and can return slot edits',async()=>{
  const f=fixture();await f.app.load();
  const plan={scene:'medium shot, 1girl, kitchen',characters:[{name:'曲曼',form:'默认形态',identity:'adult woman, round black eyes',registrationDNA:{schema:1,slots:{typeAge:'adult woman',eyes:'round black eyes'}},equipment:{HEAD:null,TOP:[],LOWER:null,FULL:null,LEGWEAR:null,FOOTWEAR:null,HAND:null,ACCESSORIES:null}}]};
  await turn(f,{mid:11,plan,body:'她站在厨房。'});
@@ -44,9 +44,9 @@ test('alpha193 microtuning receives the same DNA paragraph only once',async()=>{
  let prompt='';f.tavo.generate=async value=>{prompt=value;return JSON.stringify({dnaChanges:[{index:0,slots:{eyes:'round amber eyes'}}],wardrobeUpdates:[]});};
  try{
   await f.app.tune(11,rec.images[0].id,'瞳色改琥珀色，眼型不变');
-  assert.equal(prompt.split(Core.DNA.instruction).length-1,1);
-  assert.match(prompt,/【微调专属】/);
-  assert.match(prompt,/不机械翻译原句/);
+  assert.match(prompt,/以原图实际生图提示词为底稿/);
+  assert.match(prompt,/玩家本次要求优先/);
+  assert.match(prompt,/直接写出新的英文场景和人物提示词/);
   const newRec=await f.app.readRecord(11);
   assert.match(newRec.images.at(-1).prompt,/round amber eyes/);
  }finally{f.app.close();}

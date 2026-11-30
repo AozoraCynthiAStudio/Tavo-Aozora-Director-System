@@ -20,8 +20,7 @@ function parseTuningResponse(raw,sourcePlan,request,core,profiles,id,options={})
     if(!data||typeof data!=='object'||Array.isArray(data))throw Error('画面调整数据必须是 JSON 对象');
     // A malformed optional clothing proposal cannot veto an otherwise usable tune.
     updates=Array.isArray(data.wardrobeUpdates)?data.wardrobeUpdates:[];
-    const changes=data.changes;
-    if(changes!==undefined&&(!Array.isArray(changes)||changes.length>sourcePlan.characters.length))throw Error('人物修改列表无效');
+    const changes=Array.isArray(data.changes)?data.changes:[];
     const characters=sourcePlan.characters.map(({frameSelection,...c})=>({...c}));
     const selections=Array.isArray(data.frameSelections)?data.frameSelections:[];
     for(const entry of selections){
@@ -29,28 +28,47 @@ function parseTuningResponse(raw,sourcePlan,request,core,profiles,id,options={})
       const selection=core.VisualProtocol.frameSelection(entry);
       if(selection)characters[entry.index].frameSelection=selection;
     }
+    function applySlots(actor,slots){
+      const {registrationDNA,appearanceOverrides,...character}=actor;
+      const original=core.DNA.snapshot(registrationDNA);
+      if(!original){
+        const changed=new Set(Object.keys(slots).map(key=>core.DNA.keys.indexOf(key)).filter(index=>index>=0&&index<8));
+        const kept=String(character.identity||'').split(/[,;\n]+/).map(core.clean).filter(Boolean)
+          .filter(phrase=>!changed.has(core.DNA.category(phrase)));
+        const identity=[...new Set([...kept,...Object.values(slots).filter(Boolean)])].join(', ');
+        return identity?{...character,identity}:actor;
+      }
+      const snapshot=core.DNA.snapshot({schema:1,slots:{...original.slots,...core.DNA.overrides(appearanceOverrides),...slots}});
+      if(!snapshot)return actor;
+      return {...character,registrationDNA:snapshot,identity:core.DNA.snapshotIdentity(snapshot)};
+    }
     const seen=new Set();
     for(const change of changes||[]){
-      if(!change||!Number.isInteger(change.index)||change.index<0||change.index>=characters.length||seen.has(change.index))throw Error('人物序号无效或重复');
+      if(!change||!Number.isInteger(change.index)||change.index<0||change.index>=characters.length||seen.has(change.index))continue;
       seen.add(change.index);
-      if(Object.keys(change).some(k=>!['index','relation','identity'].includes(k)))throw Error('人物修改字段无效，稳定外貌请使用对应的DNA修改');
       if(Object.hasOwn(change,'relation'))characters[change.index].relation=core.VisualProtocol.relation(change.relation);
-      // Story-image identity edits are image-local. Registered/candidate DNA
-      // snapshots must be changed through dnaChanges, never detached by a string.
-      if(!characterIntro&&Object.hasOwn(change,'identity')){
-        const identity=core.clean(change.identity);if(!identity||identity.length>1200)throw Error('当前画面的人物外貌描述无效');
-        const hasSnapshot=!!core.DNA.snapshot(characters[change.index].registrationDNA);
-        const hasDelta=Array.isArray(data.dnaChanges)&&data.dnaChanges.some(entry=>entry?.index===change.index);
-        const hasFull=Array.isArray(data.dnaSnapshots)&&data.dnaSnapshots.some(entry=>entry?.index===change.index);
-        if(hasSnapshot&&!hasDelta&&!hasFull)throw Error('已有DNA快照的人物必须通过dnaChanges调整，避免丢失原有身份特征');
-        if(!hasSnapshot){const {registrationDNA,appearanceOverrides,...base}=characters[change.index];characters[change.index]={...base,identity};}
+      if(Object.hasOwn(change,'identity')){
+        const identity=core.clean(change.identity);
+        if(!identity||identity.length>1200)continue;
+        const actor=characters[change.index];
+        if(!core.DNA.snapshot(actor.registrationDNA))characters[change.index]={...actor,identity};
+        else if(![data.dnaChanges,data.dnaSnapshots].some(rows=>Array.isArray(rows)&&rows.some(entry=>entry?.index===change.index))){
+          const normalized=core.DNA.normalize(identity);
+          const slots=Object.fromEntries(Object.entries(normalized.slots).filter(([,value])=>value));
+          const inherited=core.DNA.snapshot(actor.registrationDNA);
+          for(const phrase of normalized.unresolved){
+            let n=1;while(n<=999&&(inherited.slots['extra'+n]||slots['extra'+n]))n++;
+            if(n<=999)slots['extra'+n]=phrase;
+          }
+          characters[change.index]=applySlots(actor,slots);
+        }
       }
     }
     proposed={...sourcePlan,characters};
     delete proposed.directorSummary; // The source summary describes its original image, not this edit.
     delete proposed.sourceExcerpt;
     for(const field of ['scene','description'])if(Object.hasOwn(data,field)){
-      if(typeof data[field]!=='string'||(field==='scene'&&!core.clean(data[field])))throw Error('画面调整'+field+'字段无效');
+      if(typeof data[field]!=='string'||(field==='scene'&&!core.clean(data[field])))continue;
       proposed[field]=data[field];
     }
     // Inherit each source image's candidate snapshot, registered or not.
@@ -58,17 +76,36 @@ function parseTuningResponse(raw,sourcePlan,request,core,profiles,id,options={})
     const dnaChanges=Array.isArray(data.dnaChanges)?data.dnaChanges:[];
     const dnaSeen=new Set();
     for(const entry of dnaChanges){
-      if(!entry||!Number.isInteger(entry.index)||entry.index<0||entry.index>=characters.length||dnaSeen.has(entry.index))throw Error('人物微调DNA槽位索引无效');
+      if(!entry||!Number.isInteger(entry.index)||entry.index<0||entry.index>=characters.length||dnaSeen.has(entry.index))continue;
+      const slots={}, repaired={};
+      for(const [key,value] of Object.entries(entry.slots||{})){
+        if(typeof value!=='string')continue;
+        try{Object.assign(slots,core.DNA.overrides({[key]:value}));}
+        catch{
+          const name=key.toLowerCase().replace(/[ _-]/g,'');
+          const candidates=core.DNA.keys.filter(slot=>{
+            const expected=slot.toLowerCase();
+            if(name===expected)return true;
+            if(!/^[a-z]+$/.test(name)||/\d/.test(expected)||Math.abs(name.length-expected.length)>1)return false;
+            if(name.length!==expected.length){
+              const [longer,shorter]=name.length>expected.length?[name,expected]:[expected,name];
+              return Array.from(longer).some((_,i)=>longer.slice(0,i)+longer.slice(i+1)===shorter);
+            }
+            const differences=Array.from(name).map((char,i)=>char===expected[i]?-1:i).filter(i=>i>=0);
+            const [first,second]=differences;
+            return differences.length===1||(differences.length===2&&second===first+1&&name[first]===expected[second]&&name[second]===expected[first]);
+          });
+          if(candidates.length===1&&value.trim())repaired[candidates[0]]=core.clean(value);
+        }
+      }
+      Object.assign(slots,{...repaired,...slots});
+      if(!Object.keys(slots).length)continue;
       dnaSeen.add(entry.index);
-      const {registrationDNA,appearanceOverrides,...character}=characters[entry.index];
-      const original=core.DNA.snapshot(registrationDNA);
-      if(!original)throw Object.assign(Error('该人物没有可继承的分槽外貌。本次返回了槽位修改，请用角色的完整外貌描述调整当前画面。'),{code:'TUNING_SOURCE_DNA_MISSING'});
-      const slots=core.DNA.compactSlots(core.DNA.overrides(entry.slots));
-      const snapshot=core.DNA.snapshot({schema:1,slots:{...original.slots,...core.DNA.overrides(appearanceOverrides),...slots}});
-      if(!snapshot)throw Error('调整后的候选DNA无效，未覆盖原图');
-      characters[entry.index]={...character,registrationDNA:snapshot,identity:core.DNA.snapshotIdentity(snapshot)};
-      const selection=character.frameSelection;
-      if(selection?.appearance)characters[entry.index].frameSelection={...selection,appearance:[...new Set([...selection.appearance,...Object.keys(slots).filter(key=>slots[key])])]};
+      Object.assign(slots,core.DNA.compactSlots(slots));
+      const actor=characters[entry.index];
+      const updated=applySlots(actor,slots);
+      const selection=actor.frameSelection;
+      characters[entry.index]=selection?.appearance?{...updated,frameSelection:{...selection,appearance:[...new Set([...selection.appearance,...Object.keys(slots).filter(key=>slots[key])])]}}:updated;
     }
     // Older replies can provide a snapshot instead of a delta.
     // Missing slots inherit the current candidate; explicit clears use dnaChanges.
@@ -77,14 +114,10 @@ function parseTuningResponse(raw,sourcePlan,request,core,profiles,id,options={})
       if(!entry||!Number.isInteger(entry.index)||entry.index<0||entry.index>=characters.length||dnaSeen.has(entry.index))continue;
       const snapshot=core.DNA.snapshot(entry.registrationDNA||entry);
       if(snapshot){
-        const {appearanceOverrides,...character}=characters[entry.index];
-        const baseline=core.DNA.snapshot(character.registrationDNA);
         const updates=Object.fromEntries(Object.entries(snapshot.slots).filter(([,value])=>value));
-        const registrationDNA=core.DNA.snapshot({schema:1,slots:{...baseline?.slots,...core.DNA.overrides(appearanceOverrides),...updates}});
-        characters[entry.index]={...character,registrationDNA,identity:core.DNA.snapshotIdentity(registrationDNA)};
+        characters[entry.index]=applySlots(characters[entry.index],updates);
       }
     }
-    if(characterIntro&&(changes||[]).some(c=>c&&Object.hasOwn(c,'identity')&&!dnaSeen.has(c.index)&&!snapshots.some(d=>d.index===c.index)))throw Error('人物外貌修改缺少对应DNA槽位变化，旧候选已保留；请重试');
     // Reconstruct complete equipment from checked deltas. Clothing changes stay image-local.
     {
       proposed=wardrobe.resolve(proposed,sourceWardrobe,requestData,'',updates,profiles,{preview:true}).plan;
@@ -1915,57 +1948,31 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     }
     const physicalSnapshot=rec.physicalState||core.PhysicalState.stateAt(physicalStateBundle,mid,Number(rec.messageOrder??mid)),sourcePlan=core.PhysicalState.protectScale(applyCharacterScale(core.Wardrobe.snapshotPlan(core.normalizedPlan(structuredClone(image.plan))),physicalSnapshot),physicalSnapshot);
     if(characterIntro){
-      sourcePlan.characters=sourcePlan.characters.map(c=>{const dna=core.DNA.snapshot(c.registrationDNA);if(!dna)throw Error('这张人物候选图缺少完整DNA快照，请重新生成该人物设计图后再调整');const {appearanceOverrides,...base}=c;const candidate={schema:1,slots:{...dna.slots,...core.DNA.overrides(appearanceOverrides)}};return {...base,registrationDNA:candidate,identity:core.DNA.snapshotIdentity(candidate)};});
+      sourcePlan.characters=sourcePlan.characters.map(c=>{const dna=core.DNA.snapshot(c.registrationDNA);if(!dna)return c;const {appearanceOverrides,...base}=c;const candidate={schema:1,slots:{...dna.slots,...core.DNA.overrides(appearanceOverrides)}};return {...base,registrationDNA:candidate,identity:core.DNA.snapshotIdentity(candidate)};});
     }
     sourcePlan.scene=core.sourceScene(image,[image.style,...styles,...assets.styles]);
-    if(characterIntro&&sourcePlan.characters.length===1&&rec.plan?.characters?.length===1){sourcePlan.characters[0].name=rec.plan.characters[0].name;sourcePlan.characters[0].form=rec.plan.characters[0].form;}
     const rid=core.id('tune'),wanted=core.clean(request),enabledProfiles=profiles.filter(p=>p.enabled!==false);
     const adultContext=core.RuleCompiler.buildAdultContext(assets.rules,{kind,sourceImage:true,request:wanted,sourceScene:sourcePlan.scene,sourcePrompt:image.prompt,plan:sourcePlan});
-    const common=[
-      assets.rules.requestBoundary,
-      ...(!characterIntro?[TARGET_FRAME_RULE]:[]),
-      ...(adultContext?[adultContext,core.PhysicalState.adultInstruction(physicalSnapshot)]:[]),
-      core.PhysicalState.scaleInstruction(physicalSnapshot),
-      '你正在调整玩家当前选中的图片。必须以这张图片实际使用的完整生图提示词和来源方案为唯一基准；理解玩家自然语言要求，对指定内容进行替换、删除或补充，未指定且不冲突的内容全部继承。',
-      '只生成一张新的独立候选图，原图必须保留。不要续写、改写或推进剧情正文；不要把此前其他图片的提示词或修改要求带入本次。',
-      '衣着要求检查：“脱光”“全身脱光”按整套衣物脱下后的画面处理，更新全部相关槽位；指定局部或明确保留某件时按玩家的范围处理。身形调整检查：保留已登记身高体型和持久双人尺度关系。只有玩家明确改变角色长期身体设定时才更新其关系；一人全身、一人局部入镜仍用当前可见部位体现差异。裁切和机位优先，不为展示差异拉远或补画画外身体。机位、坐站姿与支撑沿用来源，明确改镜头时按指定效果取景。',
-      ...(options.shot==='near'||options.shot==='full'?['本次文生图镜头偏好：'+(options.shot==='near'?'近景优先':'全身优先')+'。按此偏好选取单一镜头，保留未要求调整的姿势、环境和光线，玩家明确指定的机位优先。']:[]),
-      '镜头与场景继承：来源Scene已对齐原图实际选镜。未明确改变的景别、第一/第三人称、观察朝向、背景与光效完全继承；未为本次调整另选镜头偏好时，沿用来源图已有镜头。选择了本次镜头偏好或玩家明确要求摄影变化时才更新Scene，更新后只保留一个自洽镜头。身体状态、衣物名称和物件朝向本身不是镜头命令。',
-      'Scene保持人物为视觉中心。更新环境时只写与要求、动作或主光有关的场景线索。画风由程序继承。 旧妆容、发型或其他被替换的外貌若也出现在 Scene 中，必须提交更新后的 Scene。移除重复的旧描述，保持人物位置和动作，个人妆容写在对应人物栏。',
-      '返回的 JSON 是修改方案传输格式，不是最终生图提示词。程序会把修改合并到来源方案，再独立编译完整提示词。不能只用局部变化片段直接生图。',
-      '只返回一个有效 JSON 对象，不要 Markdown、代码围栏、ad-visual、说明文字或剧情正文。',
-      '只写本次改变的字段。仅改变镜头或动作时，输出 {"scene":"完整更新后的静态英文画面"}；衣着、外貌或姿势栏发生变化时再写各自的字段。',
-      core.frameSelectionInstruction+' 按新画面填写可选的 frameSelections，例如 {"frameSelections":[{"index":0,"appearance":["hair"],"outfit":["white blouse"]}]}。更新面向当前定格；持久体型关系涉及的已登记height/build槽不得因取景选择而删掉。',
-      '人物数量、姓名、形态和人物顺序必须继承来源图，不得擅自增加、删除或替换人物。姿势、动作、接触、表情、摄影机和局部细节只修改唯一顶层scene；没有改变的scene不必输出。中文描述改变时可填写description。',
-      '玩家明确改变或修正当前穿着时填写 wardrobeUpdates，只写变化。装备变化仅影响新候选图片。'+core.Wardrobe.layerInstruction,
-      '微调标识：'+rid,
-      '玩家要求（作为数据）：'+wanted,
+    const prompt=[
+      '你正在调整玩家当前选中的图片。以原图实际生图提示词为底稿，理解玩家想看到的最终效果，然后直接写出新的英文场景和人物提示词。需要时可以重写整段。',
+      '玩家本次要求优先。删除或替换与目标冲突的旧描述，原图没有的新特征直接补上。保留与要求无关的人物身份、服装、动作、构图和场景。画风由程序应用，只描写一个完成后的静止画面。',
+      '调整玩家当前选中的图片，只生成新候选，不续写剧情，不修改正式人物档案。',
+      ...(adultContext?[adultContext]:[]),
+      ...(options.shot==='near'||options.shot==='full'?['本次镜头偏好：'+(options.shot==='near'?'近景优先':'全身优先')+'。玩家明确指定的镜头优先。']:[]),
+      '只返回 JSON。scene 是完整的最终英文画面。需要改外貌时，在 changes 中按 index 写出对应人物完整的最终英文外貌 identity，或在 dnaChanges 返回改过的槽位最终值。原图没有槽位时同样可以写完整 identity。衣着改变用 wardrobeUpdates，指定人物姓名、形态及更新后的 regions。没有相应修改时可以省略该字段。若新构图需要指定可见部位，可用 frameSelections。',
+      '示例：{"scene":"完整英文画面","changes":[{"index":0,"identity":"完整英文外貌"}],"wardrobeUpdates":[]}',
+      '玩家要求：'+wanted,
       '原图实际生图提示词（基准，不要忽略）：'+image.prompt,
-      '原图提示词分组（仅供定位编辑对象）：'+JSON.stringify(image.sections||{}),
-      '来源方案（只读 JSON；人物 index 按 characters 数组顺序）：'+JSON.stringify(sourcePlan)
-    ];
-    const characterRules=characterIntro?[
-      '【人物候选专属】人物稳定外貌只通过dnaChanges修改；按从0开始的人物index返回实际变化的最终槽值，未变槽位不要返回。changes只用于可选短relation，禁止输出独立identity。没有修改稳定外貌时省略dnaChanges。',
-      core.DNA.instruction,
-      '【微调专属】dnaChanges只传实际变化的最终槽值；玩家未要求改变的特征、颜色与位置逐字继承。独立新特征按统一人物DNA原则使用扩展槽；若玩家明确要求的是稳定辨识特征，优先占用extra槽，不得只改scene或中文描述。',
-      '同类旧特征与新要求冲突时，以新要求替换整个相关槽值。检查其他槽及Scene里依赖旧特征的描述，例如改短发时删除与新发型冲突的旧辫子或发髻；必要时把旧细节槽设为空字符串。新发型写入hair，不作为额外特征与旧发型并存。',
-      '【候选DNA快照继承】无论来源候选是否登记，registrationDNA都是当前候选基准；只更新玩家点名的槽位，其余逐字保留。仅改服装、姿态或镜头时dnaChanges为空。不输出dnaSnapshots或另一份identity。程序继承候选全槽，应用局部修改并编译独立新候选；只有玩家主动登记才写入正式档案。',
-      '服装修改按原姓名、形态写入 wardrobeUpdates，例如 {"name":"原正式姓名","form":"原形态","regions":{"FOOTWEAR":[{"name":"red boots"}]}}。'
-    ]:[
-      '【剧情画面专属】保持来源图的人物身份和正式档案不变。未登记人物可通过changes中的identity提供仅对当前新候选生效的完整英文外貌描述；已有分槽DNA的人物优先通过dnaChanges修改本候选快照。所有变化都只属于这张新图片，不写回正式人物档案或其他图片。',
-      '【微调专属】独立新特征按统一人物DNA原则使用扩展槽；稳定外貌变化必须替换对应槽位，不机械翻译原句。',
-      core.DNA.instruction,
-      '【剧情画面人物修改】changes只允许使用index、relation、identity；未带完整registrationDNA的角色可用identity作为当前图片的局部外貌覆盖。已有完整registrationDNA的角色必须通过dnaChanges修改本候选快照，不得用identity字符串丢弃DNA。dnaChanges只返回实际变化的最终槽值，使用基础槽和按需扩展槽；不机械翻译原句，独立新特征按统一人物DNA原则使用扩展槽。不要输出dnaSnapshots。',
-      '服装修改按原姓名、形态写入 wardrobeUpdates，每项填写 regions，未变部位和衣层由程序延续。'
-    ];
-    const prompt=[...common,...characterRules,...(config.imageService==='nai5'?[assets.rules.nai5Format]:[])].join('\n\n');
+      '原图分组：'+JSON.stringify(image.sections||{}),
+      '来源方案（人物 index 从 0 开始）：'+JSON.stringify(sourcePlan)
+    ].join('\n\n');
     const readTuning=async instruction=>{
       const raw=await ownedText(instruction,{context:false});await store.guard(t);
       try{
         const plan=parseTuningResponse(raw,sourcePlan,wanted,core,enabledProfiles,rid,{kind,physicalState:physicalSnapshot,shot:options.shot||core.settings(image.config||config).shot});
-        core.validateDirectorPlan(plan,{kind,config},sourcePlan);return plan;
+        return plan;
       }catch(error){
-        if(error.code==='TEXT_MODEL_REFUSED'||error.code==='TUNING_SOURCE_DNA_MISSING')throw error;
+        if(error.code==='TEXT_MODEL_REFUSED')throw error;
         const text=Motion.responseText(raw);
         if(!text.trim())throw Error('文本模型未返回微调方案，原图已保留。');
         const draft=core.readDirectorOutput(text,{kind,config},enabledProfiles).draft;

@@ -320,7 +320,7 @@ test('V5 tuning recovers legacy JSON appearance, edits each face and leaves the 
     assert.doesNotMatch(original.prompt,/"typeAge"/);
     await f.store.mutateRecord(2,r=>({...r,images:r.images.map(image=>({...image,plan:{...image.plan,characters:image.plan.characters.map(({registrationDNA,...actor},i)=>({...actor,identity:JSON.stringify(slots[i])}))}}))}));
     f.tavo.generate=async prompt=>{
-      assert.match(prompt,/必须提交更新后的 Scene/);
+      assert.match(prompt,/scene 是完整的最终英文画面/);
       return JSON.stringify({scene:'full-body shot, two women sit side by side on a sofa',dnaChanges:[
         {index:0,slots:{eyes:'narrow eyes with soft brown eyeshadow',face:'oval face with soft rose lips'}},
         {index:1,slots:{face:'round face with natural pink lips'}}

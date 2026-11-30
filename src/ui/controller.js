@@ -1731,7 +1731,7 @@
     app.auxiliaryTextSettings().then(connection=>{if(epoch===studioEpoch)$('studio-auxiliary-summary').textContent=connection.enabled?'独立 · 已配置':'沿用 Tavo';}).catch(()=>{});
     const style=s.styles.find(x=>x.id===cfg.styleId);
     $('studio-style-name').textContent=style?.name||'选择画风';
-    const cover=$('city-home-style-cover'),art=style?.cover||(['seedream_soft_portrait','nai45_modern_japanese_cg','nai45_eastern_cinematic_cg','nai5_signature_cg','nai5_soft_gradient_anime'].includes(style?.id)?studioBuiltinCover(style):'');
+    const cover=$('city-home-style-cover'),art=style?.cover||(['seedream_soft_portrait','nai45_vtuber_cg','nai45_eastern_cinematic_cg','nai5_signature_cg','nai5_soft_gradient_anime'].includes(style?.id)?studioBuiltinCover(style):'');
     cover.hidden=!art;
     if(art&&cover.getAttribute('src')!==art)cover.src=art;
     const generic=genericModeSelected(cfg);
