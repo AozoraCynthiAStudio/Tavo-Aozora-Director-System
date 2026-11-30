@@ -15,7 +15,7 @@ const v197Negative='lowres, blurry, jpeg artifacts, watermark, bad anatomy, bad 
 
 async function savedApp(previous){
  const f=fixture();
- await f.tavo.variable.set('aozora_director_v1.styles',[styles[0],previous,...styles.slice(2)],'global');
+ await f.tavo.variable.set('aozora_director_v1.styles',styles.map(style=>style.id===previous.id?previous:style),'global');
  await f.tavo.variable.set('aozora_director_v1.animeStylePresetV181',true,'global');
  const app=createApp(f.tavo,require('../src/core.cjs'),f.store,f.provider,{rules,styles});
  await app.load();return {f,app};

@@ -170,7 +170,7 @@ function createApp(tavo,core,store,provider,assets,notify){
   const revision=(mid,t=store.token())=>revisions.get(messageKey(mid,t))||0;
   let config=core.settings(),styles=[],profiles=[],designResets=[],favorites=[],requests={},wardrobe=[];const auxiliaryMarker='[adirector-aux:'+core.id('guard')+']';let equipmentBundle={schema:2,events:[]},equipmentQueue=Promise.resolve(),physicalStateBundle=core.PhysicalState.emptyBundle(),physicalState=core.PhysicalState.emptyState(),physicalStateQueue=Promise.resolve();
   function availableStyles(format,mode){if(format===undefined){format=config.format;mode=config.imageService;}return styles.filter(s=>core.styleSupports(s,format,mode));}
-  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'nai45_modern_japanese_cg':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
+  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'mignon_allenes':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
   const styleSlot=value=>['nai5','seedream','gpt-image'].includes(value.imageService)?value.imageService:value.format;
   function reconcileStyles(next=config){
     const memories={...(next.styleIds||{})};
@@ -700,13 +700,6 @@ function createApp(tavo,core,store,provider,assets,notify){
       await store.set('styles',styles,'global',t);
       await store.set('nai5TwoBuiltinStylesV1',true,'global',t);
     }
-    if(!await store.get('nai45ModernDefaultV1','global',false)){
-      await store.guard(t);
-      const preset=assets.styles.find(style=>style.id==='nai45_modern_japanese_cg');
-      if(preset&&!styles.some(style=>style.id===preset.id))styles.unshift(structuredClone(preset));
-      await store.set('styles',styles,'global',t);
-      await store.set('nai45ModernDefaultV1',true,'global',t);
-    }
     if(!await store.get('nai45StyleNamesV1','global',false)){
       await store.guard(t);
       const previousNames={
@@ -741,14 +734,20 @@ function createApp(tavo,core,store,provider,assets,notify){
       await store.guard(t);
       if(sequence!==loadEpoch)return;
     }
-    const modernPreset=assets.styles.find(style=>style.id==='nai45_modern_japanese_cg');
-    if(modernPreset?.positive.endsWith(', game cg')){
-      const previousPositive=modernPreset.positive.slice(0,-', game cg'.length);
-      styles=styles.map(style=>style.id===modernPreset.id&&style.positive===previousPositive
-        ?{...style,positive:modernPreset.positive}
-        :style);
+    styles=styles.filter(style=>!['nai45_modern_japanese_cg','nai45_photographic_semireal'].includes(style.id));
+    const vtuber=assets.styles.find(style=>style.id==='nai45_vtuber_cg');
+    if(vtuber&&!await store.get('nai45VtuberStyleV1','global',false)){
+      for(const preset of assets.styles.filter(style=>style.format==='nai45'&&['mignon_allenes','nai45_vtuber_cg'].includes(style.id))){
+        if(!styles.some(style=>style.id===preset.id))styles.push(structuredClone(preset));
+      }
+      await store.set('styles',styles,'global',t);
+      await store.set('nai45VtuberStyleV1',true,'global',t);
+      await store.guard(t);if(sequence!==loadEpoch)return;
     }
-    styles=styles.filter(style=>style.id!=='nai45_photographic_semireal');
+    if(vtuber){
+      const order=new Map(assets.styles.filter(style=>style.format==='nai45').map((style,index)=>[style.id,index]));
+      styles.sort((a,b)=>(order.get(a.id)??order.size)-(order.get(b.id)??order.size));
+    }
     const memories={...(config.styleIds||{})},old=styles.find(s=>s.id===config.styleId);const slot=styleSlot(config);if(old&&core.styleMatches(old,slot)&&!(slot==='generic'&&old.id==='seedream_soft_portrait')&&!Object.hasOwn(memories,slot))memories[slot]=old.id;
     if(config.imageService==='hamubox'&&assets.styles.some(s=>s.id==='seedream_soft_portrait')){if(old?.id&&old.id!=='generic_quality')memories.seedream??=old.id;config=core.settings({...config,imageService:'seedream',format:'generic'});}
     config=reconcileStyles({...config,styleIds:memories});await store.set('styles',styles,'global',t);await store.set('config',config,'chat',t);

@@ -1,9 +1,25 @@
 [
   {
-    "id": "nai45_modern_japanese_cg",
-    "name": "现代动漫CG",
-    "positive": "1.15::mignon::, 0.8::fuzichoco::, 0.75::casino_(casinoep)::, 0.6::ashima_(roro046)::, 0.55::modare::, 1.2::konya_karasue::, 0.55::maccha (mochancc)::, 0.9::yd (orange maru)::, 2::ke-ta::, -4::artist collaboration::, year 2025, 1.1::realistic rendering, detailed textures, intricate details::, game cg",
-    "negative": "lowres, artistic error, worst quality, bad quality, very displeasing, jpeg artifacts, film grain, chromatic aberration, blurry, unfinished, multiple views, split view, clone, text, logo, watermark, artist name, bad face, bad anatomy, bad proportions, bad hands, missing finger, extra digits, fused fingers, extra limbs, long neck, bad feet, deformed, oily shiny skin, chibi",
+    "id": "mignon_allenes",
+    "name": "经典动漫游戏 CG",
+    "positive": "artist:cc lin,0.1::artist:kidmo::,0.1::artist:akkijin::,2::game cg::,official art",
+    "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
+    "useNegative": true,
+    "format": "nai45"
+  },
+  {
+    "id": "nai45_vtuber_cg",
+    "name": "VTuber 立绘 CG",
+    "positive": "1.2::ame_uten_cancel::, 1::wlop::, 0.5::freng::, 0.5::kanzarin::, 1:🧑‍🎨modare::, 10:::year 2024, year 2025, :: 10::ultra-detailed, best quality, :: very aesthetic, 10::masterpiece, ::, 1::perfect anatomy::, 2::realistic shading::, 2::sharp edge::, -5::black outline::,::, ideal ratio body propotions, Vtuber-like painting style",
+    "negative": "male's hand,text, logo, watermark, too many watermarks, blank page, text-only page, reference, username, signature, artist:xinzoruo, artist:milkpanda, artist collaboration, variant set, large variant set, 4koma, 2koma, toon (style), oekaki, chibi, turnaround, film grain, monochrome, dithering, screentones, dated, old, 1990s (style), mutation, deformed, distorted, disfigured, artistic error, distorted anatomy, anatomical structure error, asymmetrical face, unnatural hair, bad eyes, cloudy eyes, blank eyes, pointy ears, bad proportions, bad limb, bad hands, extra hands, bad hand structure, extra digits, fewer digits, bad legs, extra legs, amputee, distorted composition, bad perspective, multiple views, negative space, animation error, chromatic aberration, disorganized colors, scan artifacts, jpeg artifacts, vertical lines, vertical banding, worst quality, bad quality, lowres, blurry, fewer details, unfinished, incomplete, amateur, cheesy, unsatisfactory, inadequate, deficient, subpar, poor, displeasing, very displeasing, bad illustration, bad portrait,men's hand,loli,child body,small body,bad arms",
+    "useNegative": true,
+    "format": "nai45"
+  },
+  {
+    "id": "nai45_eastern_cinematic_cg",
+    "name": "东方绘影CG",
+    "positive": "artist:soejima shigenori, artist:96yottea, {{{{artist:murata_yuusuke}}}}, {{dino_(dinoartforame), wanke, liduke}}, 1.3::intricate details, finely detailed features, illustration::, 1.2::cinematic lighting::",
+    "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
     "useNegative": true,
     "format": "nai45"
   },
@@ -16,25 +32,9 @@
     "format": "nai45"
   },
   {
-    "id": "mignon_allenes",
-    "name": "经典动漫游戏 CG",
-    "positive": "artist:cc lin,0.1::artist:kidmo::,0.1::artist:akkijin::,2::game cg::,official art",
-    "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
-    "useNegative": true,
-    "format": "nai45"
-  },
-  {
     "id": "kittew",
     "name": "欧美动漫 CG",
     "positive": "artist:kittew, game cg",
-    "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
-    "useNegative": true,
-    "format": "nai45"
-  },
-  {
-    "id": "nai45_eastern_cinematic_cg",
-    "name": "东方绘影CG",
-    "positive": "artist:soejima shigenori, artist:96yottea, {{{{artist:murata_yuusuke}}}}, {{dino_(dinoartforame), wanke, liduke}}, 1.3::intricate details, finely detailed features, illustration::, 1.2::cinematic lighting::",
     "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
     "useNegative": true,
     "format": "nai45"

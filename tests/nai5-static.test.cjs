@@ -391,27 +391,30 @@ test('Reset restores built-in styles across services and preserves custom styles
   }finally{f.app.close();}
 });
 
-test('NAI 4.5 modern CG is the default, preserves existing selections and can be reset',async()=>{
+test('NAI 4.5 classic CG is the default and VTuber replaces the retired preset',async()=>{
   const shipped=require('../src/assets/styles.json');
-  const id='nai45_modern_japanese_cg',previous='meekohopanes_ru_zhai';
+  const id='nai45_vtuber_cg',previous='meekohopanes_ru_zhai';
+  const vtuber=shipped.find(style=>style.id===id);
   const current=fixture([],[],shipped),upgraded=fixture([],[],shipped);
-  const oldDefault={...shipped[0],positive:shipped[0].positive.replace(/, game cg$/,'')};
+  const oldDefault={...vtuber,id:'nai45_modern_japanese_cg',name:'现代动漫CG'};
   const custom={...oldDefault,id:'custom-modern',positive:oldDefault.positive+', soft shadows'};
-  await upgraded.tavo.variable.set('aozora_director_v1.styles',[oldDefault,...shipped.slice(1),custom],'global');
+  await upgraded.tavo.variable.set('aozora_director_v1.styles',[oldDefault,...shipped.filter(style=>style.id!==id).reverse(),custom],'global');
   await upgraded.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:previous}},'chat');
   try{
     await current.app.load();
     await current.app.saveConfig({imageService:'nai45',format:'nai45'});
-    assert.equal(current.app.snapshot().config.styleId,id);
+    assert.equal(current.app.snapshot().config.styleId,'mignon_allenes');
     await upgraded.app.load();
     assert.equal(upgraded.app.snapshot().config.styleId,previous);
-    assert.match(upgraded.app.availableStyles().find(style=>style.id===id).positive,/, game cg$/);
+    assert.deepEqual(upgraded.app.availableStyles().slice(0,5).map(style=>style.id),shipped.slice(0,5).map(style=>style.id));
+    assert.ok(!upgraded.app.availableStyles().some(style=>style.id===oldDefault.id));
+    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===id),vtuber);
     assert.equal(upgraded.app.availableStyles().find(style=>style.id===custom.id).positive,custom.positive);
     await upgraded.app.deleteStyle(id);
     await upgraded.app.load();
     assert.ok(!upgraded.app.availableStyles().some(style=>style.id===id));
     await upgraded.app.restoreDefaultStyles();
-    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===id),shipped[0]);
+    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===id),vtuber);
     assert.equal(upgraded.app.snapshot().config.styleId,previous);
   }finally{current.app.close();upgraded.app.close();}
 });
@@ -429,7 +432,7 @@ test('NAI 4.5 upgrade removes the photographic preset and falls back from it',as
   await f.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleId:retired.id,styleIds:{nai45:retired.id}},'chat');
   try{
     await f.app.load();
-    assert.equal(f.app.snapshot().config.styleId,'nai45_modern_japanese_cg');
+    assert.equal(f.app.snapshot().config.styleId,'mignon_allenes');
     const styles=f.app.snapshot().styles;
     assert.deepEqual(styles.map(style=>style.id),[...shipped,custom].map(style=>style.id));
     assert.deepEqual(styles.find(style=>style.id===custom.id),custom);
