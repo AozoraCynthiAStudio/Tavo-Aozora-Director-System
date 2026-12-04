@@ -49,12 +49,12 @@ test('near preference preserves a purposeful full-body plan and does not interpr
  assert.match(Core.applyShotPreference(near,{config,request:'全身'}).scene,/^full-body shot/);
 });
 
-test('auto height comparison uses visible shoulders in upper crops and retains the full-body route',()=>{
+test('height differences are owned by the planned frame and are never appended',()=>{
  const equipment=Object.fromEntries(Core.Wardrobe.SLOTS.map(slot=>[slot,null]));
  const characters=[{name:'A',identity:'adult woman, 182 cm tall',equipment},{name:'B',identity:'adult woman, 155 cm tall',equipment}];
  const cfg={format:'nai45'};
  const near=Core.compose({scene:'medium close-up, waist-up framing, two women talk',characters},{},cfg);
- assert.match(near.prompt,/staggered shoulder heights/);
+ assert.doesNotMatch(near.prompt,/staggered shoulder heights/);
  assert.doesNotMatch(near.prompt,/\bheight difference\b|full-body|head-to-toe|182 cm|155 cm/);
  const written=Core.compose({scene:'medium close-up, waist-up framing, B looks up at A',characters},{},cfg);
  assert.match(written.prompt,/B looks up at A/);
@@ -63,5 +63,16 @@ test('auto height comparison uses visible shoulders in upper crops and retains t
  assert.doesNotMatch(seated.prompt,/staggered shoulder heights/);
  const full=Core.compose({scene:'full-body shot, two women dance',characters},{},cfg);
  assert.match(full.prompt,/full-body shot/);
- assert.match(full.prompt,/height difference/);
+ assert.doesNotMatch(full.prompt,/height difference|staggered shoulder heights/);
+});
+
+test('NAI 4.5 expresses neutral sheer hosiery as skin-colored pantyhose without changing saved equipment',()=>{
+ const equipment={...Object.fromEntries(Core.Wardrobe.SLOTS.map(slot=>[slot,null])),LEGWEAR:[{name:'sheer flesh-colored pantyhose'}]};
+ const plan={scene:'medium shot, a woman adjusting her sheer flesh-colored pantyhose',characters:[{name:'A',identity:'adult woman',equipment}]};
+ const compiled=Core.compose(plan,{},{format:'nai45'});
+ assert.match(compiled.sections.scene,/sheer skin-colored pantyhose/);
+ assert.match(compiled.sections.characters[0].outfit,/sheer skin-colored pantyhose/);
+ assert.equal(equipment.LEGWEAR[0].name,'sheer flesh-colored pantyhose');
+ const dark={...equipment,LEGWEAR:[{name:'sheer black pantyhose'}]};
+ assert.match(Core.compose({...plan,characters:[{name:'A',identity:'adult woman',equipment:dark}]},{},{format:'nai45'}).sections.characters[0].outfit,/sheer black pantyhose/);
 });

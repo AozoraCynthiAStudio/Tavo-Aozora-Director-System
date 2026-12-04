@@ -1,6 +1,6 @@
 {
   "name": "aozora-director",
-  "version": "2.3.1",
+  "version": "2.6.4",
   "private": true,
   "description": "只需要设定目标，导演会帮你画出心仪的画面。",
   "scripts": {

@@ -53,7 +53,7 @@ function readFrame(scene){
  return {crop,owner:crops.length?'director-plan':'unclassified-plan',faceOffFrame:explicitFaceOffFrame||bodyOnlyCue||bodyOnlyCrops.has(crop)};
 }
 // Render-time projection only. The stored identity and outfit remain available for other shots.
-function project(plan,{visibleHeightCue=false}={}){
+function project(plan){
  const frame=readFrame(plan.scene),removed=[];
  const narrow=['feet','hands','lower','torso','portrait','upper'].includes(frame.crop);
  const feetVisible=/\b(?:barefoot|bare feet|feet|foot|toes?|ankles?|shoes?|boots?|socks?|sandals?|heels?)\b/i.test(plan.scene);
@@ -61,8 +61,6 @@ function project(plan,{visibleHeightCue=false}={}){
  const characters=plan.characters.map(character=>{
   const {name}=character;
   const parts=Adapters.splitTags(character.identity).map(clean);
-  const hasStatureCue=/\b(?:taller|shorter|tall|short) (?:woman|man|girl|boy|person|stature)|\b(?:taller|shorter)\b|\b(?:height|size) difference\b/i.test(plan.scene+' '+character.identity);
-  const omitHeight=frame.crop!=='upper'||hasStatureCue||visibleHeightCue;
   const identity=parts.map(part=>{
     if(frame.crop==='hands'){
      if(handIdentity(part))return part;
@@ -77,7 +75,7 @@ function project(plan,{visibleHeightCue=false}={}){
    if(/[{}\[\]]|::/.test(part))return part;
    const height=Height.extract(part);
    const visible=part.replace(/\(([^()]*)\)/g,(whole,value)=>/\b(?:tall|short|height|stature)\b/i.test(part)&&Height.extract(value)?'':whole);
-   const value=!omitHeight?part:height
+   const value=height
     ? [...height.spans].reverse().reduce((text,span)=>text.slice(0,span.start)+text.slice(span.start+span.raw.length),part).replace(/\(\s*\)/g,'').trim()
     : visible.trim();
    if(value!==part)removed.push({name,field:'identity',text:part,reason:'off-frame-exact-height'});

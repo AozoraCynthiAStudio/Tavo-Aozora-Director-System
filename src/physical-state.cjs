@@ -5,7 +5,7 @@ const clean=value=>String(value??'').trim();
 const norm=value=>clean(value).normalize('NFKC').toLowerCase();
 const actorKey=actor=>norm(actor.name)+'|'+norm(actor.form||'默认形态');
 const emptyBundle=()=>({schema:1,events:[]});
-const emptyState=()=>({schema:1,characterScales:[],scaleRelations:[],adultVolumes:[]});
+const emptyState=()=>({schema:1,characterScales:[],scaleRelations:[],adultVolumes:[],makeups:[]});
 
 function identity(raw,profiles=[]){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('身体设定人物无效');
@@ -64,6 +64,10 @@ function characterScaleValue(raw){
  if(!Object.keys(value).length)throw Error('人物身高体型更新不能为空');
  return value;
 }
+function makeupText(value){
+ const text=typeof value==='string'?clean(value):'';
+ return text&&text.length<=160&&!/[<>|\u0000-\u001f]/.test(text)?text:'';
+}
 function validateUpdates(raw,profiles=[]){
  if(!Array.isArray(raw)||raw.length>24)throw Error('身体设定更新列表无效');
  return raw.map(update=>{
@@ -71,6 +75,12 @@ function validateUpdates(raw,profiles=[]){
   if(update.kind==='adultVolume'){
    if(Object.keys(update).some(key=>!['kind','character','value'].includes(key)))throw Error('成人尺寸更新字段无效');
    return {kind:'adultVolume',character:identity(update.character,profiles),value:volumeValue(update.value)};
+  }
+  if(update.kind==='makeup'){
+   if(Object.keys(update).some(key=>!['kind','character','value'].includes(key)))throw Error('妆容更新字段无效');
+   const value=update.value===null?null:makeupText(update.value);
+   if(value==='')throw Error('妆容更新内容无效');
+   return {kind:'makeup',character:identity(update.character,profiles),value};
   }
   if(update.kind==='characterScale'){
    if(Object.keys(update).some(key=>!['kind','character','value'].includes(key)))throw Error('个体尺度更新字段无效');
@@ -97,7 +107,14 @@ function normalizeBundle(value){
 }
 function applyUpdates(state,updates){
  const next=structuredClone(state||emptyState());
+ next.makeups??=[];
  for(const update of updates){
+  if(update.kind==='makeup'){
+   const key=actorKey(update.character);
+   next.makeups=next.makeups.filter(row=>actorKey(row.character)!==key);
+   if(update.value!==null)next.makeups.push({character:update.character,value:update.value});
+   continue;
+  }
   if(update.kind==='adultVolume'){
    const key=actorKey(update.character),at=next.adultVolumes.findIndex(row=>actorKey(row.character)===key);
    if(at>=0)next.adultVolumes.splice(at,1);
@@ -117,6 +134,7 @@ function applyUpdates(state,updates){
  next.characterScales.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  next.scaleRelations.sort((x,y)=>(actorKey(x.a)+'|'+actorKey(x.b)).localeCompare(actorKey(y.a)+'|'+actorKey(y.b)));
  next.adultVolumes.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
+ next.makeups.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  return next;
 }
 function replay(bundle,events=bundle.events){let state=emptyState();for(const event of sortEvents(events))state=applyUpdates(state,event.updates);return state;}
@@ -128,13 +146,13 @@ function stateAt(bundle,messageId,order=null){const event=bundle.events.find(row
 function renameActor(bundle,oldActor,newActor){
  const oldKey=actorKey(oldActor),rename=value=>actorKey(value)===oldKey?{name:clean(newActor.name),form:clean(newActor.form)||'默认形态'}:value;
  const events=bundle.events.map(event=>({...event,updates:event.updates.map(update=>{
-  if(update.kind==='adultVolume'||update.kind==='characterScale')return {...update,character:rename(update.character)};
+  if(update.kind==='adultVolume'||update.kind==='characterScale'||update.kind==='makeup')return {...update,character:rename(update.character)};
   return {kind:update.kind,...canonicalPair(rename(update.a),rename(update.b),update.value)};
  })}));
  return {...bundle,events};
 }
 function removeActor(bundle,actor){
- const key=actorKey(actor),events=bundle.events.map(event=>({...event,updates:event.updates.filter(update=>update.kind==='adultVolume'||update.kind==='characterScale'
+ const key=actorKey(actor),events=bundle.events.map(event=>({...event,updates:event.updates.filter(update=>update.kind==='adultVolume'||update.kind==='characterScale'||update.kind==='makeup'
   ?actorKey(update.character)!==key
   :actorKey(update.a)!==key&&actorKey(update.b)!==key)})).filter(event=>event.updates.length);
  return {...bundle,events};
@@ -163,12 +181,17 @@ function scaleInstruction(state){
   JSON.stringify({characters:characters.map(({character,value})=>({character:character.name+'（'+character.form+'）',...value})),relations:rows.map(({a,b,value})=>({a:a.name+'（'+a.form+'）',b:b.name+'（'+b.form+'）',...value}))})
  ].join('\n');
 }
+function makeupInstruction(state){
+ const rows=state?.makeups||[];
+ if(!rows.length)return '';
+ return '【本轮开场妆容】以下是剧情已经发生的妆容状态，优先于登记档案里的妆容。只按本帧时点生效的妆容出图。后续若没有卸妆、改妆或明确恢复原妆，继续沿用。'+JSON.stringify(rows);
+}
 function adultInstruction(state){
  const rows=state?.adultVolumes||[];if(!rows.length)return '';
  return '【已保存的玩家角色专属尺寸档案】以下数据仅在 符合成人画面适用范围、人物确认为玩家控制的成年角色且当前画面实际涉及该器官时读取和应用；其他情况视为未提供。玩家本轮未明确更改时，已保存值优先于成人规则中的默认值。'+JSON.stringify(rows.map(({character,value})=>({character:{name:character.name,form:character.form},value:value?.tier==='gigantic'?{tier:'huge'}:value})));
 }
-function updateInstruction({allowScale=true,allowAdult=true}={}){
- if(!allowScale&&!allowAdult)return '';
+function updateInstruction({allowScale=true,allowAdult=true,allowMakeup=false}={}){
+ if(!allowScale&&!allowAdult&&!allowMakeup)return '';
  const exampleCharacter='{"kind":"characterScale","character":{"name":"角色甲","form":"默认形态"},"value":{"heightCm":190,"build":"broad, muscular build"}}';
  const exampleScale='{"kind":"scaleRelation","a":{"name":"角色甲","form":"默认形态"},"b":{"name":"角色乙","form":"默认形态"},"value":{"height":{"taller":"a","differenceCm":20},"physique":{"larger":"a","description":"broader shoulders and a heavier build"}}}';
  const exampleAdult='{"kind":"adultVolume","character":{"name":"玩家控制角色","form":"默认形态"},"value":{"tier":"huge"}}';
@@ -176,6 +199,7 @@ function updateInstruction({allowScale=true,allowAdult=true}={}){
   '【持久身体设定同步】只记录玩家明确设定的长期身体事实或明确的长期更改；不要从模型自己写的正文、一次性画面要求、姿势、视角、勃起状态或透视效果推断持久变化。没有更新时省略此块。若输出，在正文与 <ad-wardrobe> 更新块之后输出一个 <ad-physical-state>JSON</ad-physical-state>，格式为 {"updates":[...]}；不得把内容写进可见正文。个体身高/体型使用：'+(allowScale?exampleCharacter+'；只改其中一项时只填写该字段，未提到的已保存字段沿用，明确清空某一项时该字段写 null':'当前任务不更新个体尺度。')+'；双人关系使用：'+(allowScale?exampleScale:'当前任务不更新双人关系。'),
   allowAdult?'成人尺寸仅记录已明确确认属于成年玩家控制角色的本人尺寸设定或更改；当前定格不符合成人画面适用范围、玩家角色身份不明、对象为 NPC、或只是勃起/当前画面显大时不更新。档位可用 large、huge；玩家给了其他明确尺寸时用 custom 原意短语。玩家明确降低长期档位时保存较小的新值；明确将长期设定恢复为自然比例时，value 写 null。格式示例：'+exampleAdult:'当前任务不更新成人尺寸。',
   allowScale?'玩家只要求本张图片表现得更明显时，仅按本帧规则处理，不改持久关系。只有明确设定或长期更改两名角色的固定身高/体型关系时，才输出 scaleRelation；更新时返回该关系的完整当前值，明确取消时 value 写 null。':'',
+  allowMakeup?'妆容使用同一更新块中的 makeup 事件，例如 {"kind":"makeup","character":{"name":"角色甲","form":"默认形态"},"value":"light makeup, subtle eyeshadow"}。只记录在剧情中已经发生、到本轮结尾仍生效的换妆或卸妆，不记录想法、未来计划或单张图的要求。卸妆写 "no makeup"，明确恢复登记妆容时写 null。没有变化就省略，下一轮会继续沿用。':'',
   '尺寸更新只返回玩家明确描述的该角色本人。只有玩家明确取消或重设该项时才清空/替换旧值；普通剧情措辞、他人评价和情绪反应不覆盖档案。'
  ].filter(Boolean).join('\n');
 }
@@ -189,4 +213,4 @@ function payload(value){return '<!--ad-physical-state:'+encodeURIComponent(JSON.
 function readPayload(text){const match=ProtocolBoundary.ownedComments(text||'','ad-physical-state').find(m=>m.text.startsWith('<!--ad-physical-state:'));if(!match)return null;try{const value=JSON.parse(decodeURIComponent(match.inner));if(!value.id||!value.chatId||!Array.isArray(value.updates))throw Error();return value;}catch{throw Error('身体设定保存数据损坏');}}
 function strip(text){return ProtocolBoundary.stripJson(String(text||''),'ad-physical-state','ad-physical-state');}
 
-module.exports={actorKey,emptyBundle,emptyState,identity,validateUpdates,normalizeBundle,applyUpdates,replay,sortEvents,commitEvent,removeEvent,stateBefore,stateAt,renameActor,removeActor,promptState,protectScale,scaleInstruction,adultInstruction,updateInstruction,parseUpdates,payload,readPayload,strip};
+module.exports={actorKey,emptyBundle,emptyState,identity,validateUpdates,normalizeBundle,applyUpdates,replay,sortEvents,commitEvent,removeEvent,stateBefore,stateAt,renameActor,removeActor,promptState,protectScale,scaleInstruction,makeupInstruction,makeupText,adultInstruction,updateInstruction,parseUpdates,payload,readPayload,strip};

@@ -41,7 +41,11 @@ for(const still of [false,true])test((still?'img2img':'animation')+' reads curre
  const {f,source}=await setup();
  try{
   let calls=0;f.tavo.generate=async prompt=>{calls++;assert.match(prompt,/来源图片结构/);assert.ok(prompt.includes(source.renderedScene));assert.ok(prompt.includes('red curly hair'));assert.ok(prompt.includes('blue coat'));assert.doesNotMatch(prompt,/格式修正/);return JSON.stringify({scene:target,focuses:[{text:'raises the blue book',weight:5}],poseEdits:[]});};
+  await f.tavo.variable.set('aozora_direct_official_v1',{officialGeneration:{width:832,height:1216}},'global');
   if(still)await f.app.tune(2,source.id,'举起书',{method:'img2img'});else await f.app.animate(2,source.id,'举起书');
+  const {sizeMode,width,height}=f.compiled.at(-1).directSettings;
+  if(still)assert.deepEqual([sizeMode,width,height],['custom',832,1216]);
+  else assert.equal(sizeMode,'source');
   const record=await f.app.readRecord(2),image=record.images.at(-1);
   assert.equal(calls,1);assert.equal(f.calls,2);assert.equal(record.images.length,2);assert.equal(!!image.motion,!still);
   assert.deepEqual(image.prompt.split('|').slice(1),source.prompt.split('|').slice(1));

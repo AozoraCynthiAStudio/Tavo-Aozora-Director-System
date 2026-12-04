@@ -24,7 +24,7 @@ test('alpha364 migrates the untouched former default style and keeps NAI selecti
   const old={...builtin,name:'东方半写实 CG',positive:oldPositive,negative:oldNegative};
   const {f,app}=await loadWith([old,...styles.filter(style=>style.id!==builtin.id)]);
   const current=app.snapshot().styles.find(style=>style.id===builtin.id);
-  assert.equal(current.name,'东方半写实游戏 CG');
+  assert.equal(current.name,builtin.name);
   assert.equal(current.positive,builtin.positive);
   assert.equal(current.negative,oldNegative);
   assert.equal(await f.tavo.variable.get('aozora_director_v1.stylePresetV364','global'),true);

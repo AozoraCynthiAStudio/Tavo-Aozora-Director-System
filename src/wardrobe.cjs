@@ -78,6 +78,7 @@ function normalizeCharacter(c){
  if(!c||!c.equipment||SLOTS.some(slot=>!Object.hasOwn(c.equipment,slot)))throw Error('只支持完整的八部位装备快照，请新建对话测试');
  const out={name:clean(c.name),form:clean(c.form)||'默认形态',equipmentVersion:2,equipment:normalizeEquipment(c.equipment)};
  if(c.referenceCharacter)out.referenceCharacter=clean(c.referenceCharacter).slice(0,160);
+ if(c.frameMakeup)out.frameMakeup=clean(c.frameMakeup);
  if(c.nai5Face&&typeof c.nai5Face==='object')out.nai5Face=structuredClone(c.nai5Face);
  if(c.registrationDNA!==undefined)out.registrationDNA=structuredClone(c.registrationDNA);if(c.appearanceOverrides!==undefined)out.appearanceOverrides=structuredClone(c.appearanceOverrides);if(c.frameSelection!==undefined)out.frameSelection=structuredClone(c.frameSelection);if(c.identity!==undefined)out.identity=clean(c.identity);if(c.portraitAppearance)out.portraitAppearance=clean(c.portraitAppearance).slice(0,600);if(c.relation!==undefined)out.relation=clean(c.relation);if(c.source!==undefined)out.source=clean(c.source);if(c.messageId!==undefined)out.messageId=String(c.messageId);if(c.aliases!==undefined)out.aliases=[...c.aliases];return out;
 }

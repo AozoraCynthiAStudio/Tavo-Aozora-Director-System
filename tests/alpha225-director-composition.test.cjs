@@ -11,11 +11,13 @@ function prompt({shot='near',format='nai45',maxActors=2,kind='story_cg',request=
  return Core.buildInstruction({id:'alpha225',kind,request,storyInput,adultGatePassed,adultContextCue,targetName:'示例角色',targetForm:'默认形态',style:{positive:'game cg'},config:{format,shot,maxActors,ratio:'api'}},rules,[]);
 }
 
-test('automatic NAI framing follows the story without a two-person cap',()=>{
+test('automatic NAI framing selects up to two visible subjects without limiting the story cast',()=>{
  const text=prompt({maxActors:6});
  assert.doesNotMatch(text,/最多两位清晰主体/);
  assert.doesNotMatch(text,/剧情参与者超过上限/);
  assert.match(text,/不建立完整人物栏、不增加人数标签/);
+ assert.equal((text.match(/本帧最多 3 位清晰主体/g)||[]).length,1);
+ assert.match(text,/其余参与者通过自然延伸到画外的必要局部交代动作/);
  assert.equal(Core.settings({maxActors:6}).maxActors,undefined);
 });
 
@@ -97,17 +99,22 @@ test('alpha225: budget instruction says 512 and UI describes near framing and cl
 
 
 
-test('explicit NAI group requests set the limit for that frame',()=>{
+test('NAI 4.5 allows three subjects and retains a smaller explicit cap',()=>{
  const request={kind:'story_cg',config:{format:'nai45'}};
  const two={scene:'medium shot, 1girl, 1boy, a third participant’s hand enters at the frame edge',characters:[{},{}]};
  const three={scene:'medium shot, 2girls, 1boy',characters:[{},{},{}]};
- assert.equal(Core.validateCastLimit(two,request).allowedLimit,null);
+ assert.equal(Core.validateCastLimit(two,request).allowedLimit,3);
  assert.equal(Core.validateCastLimit(three,{...request,storyInput:'三个人在房间里聊天。'}).overPreference,false);
+ assert.equal(Core.validateCastLimit(three,{...request,storyInput:'请让三人同框。'}).overPreference,false);
+ assert.equal(Core.validateCastLimit(three,{...request,config:{format:'nai45',imageService:'nai5'}}).applied,false);
  const actors=three.characters.map((_,i)=>({name:'Actor '+i,identity:'adult person',equipment:Core.Wardrobe.normalizeEquipment({})}));
  assert.doesNotThrow(()=>Core.validateDirectorPlan({...three,characters:actors},{...request,storyInput:'三个人在房间里聊天。'}));
  assert.equal(Core.compose({...three,characters:actors},{},request.config).sections.characters.length,3);
  assert.equal(Core.validateCastLimit(three,{...request,request:'三人清晰同框'}).allowedLimit,3);
- assert.doesNotThrow(()=>Core.validateCastLimit(two,{...request,request:'三人清晰同框'}));
+ assert.match(prompt({request:'三人清晰同框'}),/本帧最多 3 位清晰主体/);
+ assert.match(prompt({request:'只画一人'}),/本帧最多 1 位清晰主体/);
+ assert.equal(Core.validateCastLimit(two,{...request,request:'三人清晰同框'}).overPreference,false);
+ assert.equal(Core.validateCastLimit(three,{...request,config:{format:'nai45',imageService:'nai5'},request:'三人同框'}).allowedLimit,3);
  assert.equal(Core.validateCastLimit(three,{...request,config:{format:'generic'}}).applied,false);
 });
 
@@ -117,11 +124,11 @@ test('NAI count totals are not added to their own categories',()=>{
  for(const scene of ['2people, 1boy, 1girl, living room','1girl, 2 persons, 1boy','1woman, 1girl, 1man, 1boy']){
   assert.equal(Core.validateCastLimit({scene,characters:two},request).sceneTagCount,2);
  }
- assert.doesNotThrow(()=>Core.validateCastLimit({scene:'2people, 1boy, 2girls',characters:two},request));
- assert.doesNotThrow(()=>Core.validateCastLimit({scene:'3people, 1boy, 1girl',characters:two},request));
+ assert.equal(Core.validateCastLimit({scene:'2people, 1boy, 2girls',characters:two},request).overPreference,false);
+ assert.equal(Core.validateCastLimit({scene:'3people, 1boy, 1girl',characters:two},request).overPreference,false);
  assert.equal(Core.validateCastLimit({scene:'2people, 1boy, 1girl',characters:[{}]},request).sceneTagCount,2);
  assert.doesNotThrow(()=>Core.validateCastLimit({scene:'1girl',characters:two},request));
- assert.doesNotThrow(()=>Core.validateCastLimit({scene:'7people',characters:two},request));
+ assert.equal(Core.validateCastLimit({scene:'7people',characters:two},request).overPreference,true);
 });
 
 test('NAI assembly removes total-count tags and reconciles category tags with confirmed actor types',()=>{
@@ -153,5 +160,35 @@ test('a clear Scene-only companion counts toward the cap without needing an appe
  assert.match(result.renderedScene,/1boy, 1girl/);
  assert.doesNotMatch(result.renderedScene,/2people/);
  assert.equal(result.sections.characters.length,1);
- assert.doesNotThrow(()=>Core.validateCastLimit({...plan,scene:'2boys, 1girl, kitchen'},request));
+ assert.equal(Core.validateCastLimit({...plan,scene:'2boys, 1girl, kitchen'},request).overPreference,false);
+});
+
+test('a short three-person scene submits and an over-budget scene is rewritten once',async()=>{
+ const {fixture,turn}=require('./helpers/equipment-fixture.cjs');
+ const f=fixture();await f.app.load();
+ try{
+  await f.app.saveConfig({imageService:'nai45',format:'nai45'});
+  const equipment=Core.Wardrobe.normalizeEquipment({});
+  const characters=['Alice','Bea','Cara'].map(name=>({name,identity:'adult woman',equipment}));
+  const body='三人坐在窗边聊天。';
+  const plan={scene:'medium shot, 3girls, three women chat by the window',characters};
+  await turn(f,{mid:2,input:body,body,plan});
+  assert.equal(f.calls,1);
+  assert.equal(f.compiled[0].sections.characters.length,3);
+  const partial={...plan,scene:"medium close-up, 2girls, Alice and Bea talk, Cara's hand reaches in from off-screen",characters:characters.slice(0,2)};
+  let rewrites=0;
+  f.tavo.generate=async prompt=>{
+    if(prompt.includes('【成人规则入口预审】'))return 'FAIL';
+    rewrites++;
+    assert.match(prompt,/三人提示词超出预算/);
+    return Core.VisualProtocol.format(partial,'protocol');
+  };
+  const oversized={...plan,scene:plan.scene+', '+Array.from({length:350},(_,i)=>'detail'+i).join(' ')};
+  await turn(f,{mid:4,input:body,body,plan:oversized});
+  assert.equal(rewrites,1);
+  assert.equal(f.calls,2);
+  assert.equal(f.compiled[1].sections.characters.length,2);
+  assert.match(f.compiled[1].sections.scene,/Cara's hand reaches in from off-screen/);
+  assert.equal(Core.storyText(f.messages.get(4).content),body);
+ }finally{f.app.close();}
 });

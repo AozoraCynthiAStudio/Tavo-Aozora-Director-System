@@ -7,11 +7,11 @@ const pose='leaning forward with both hands resting naturally on the edge of the
 const actor={name:'Alice',identity:'adult woman, green eyes',equipment:Core.Wardrobe.normalizeEquipment({TOP:[{name:'blue coat'}]})};
 const plan={scene:'medium shot, 1girl, a woman standing at a wooden table',characters:[{...actor,relation:pose}]};
 
-test('text-to-image preserves long natural poses and continues with untranslated fields or count differences',()=>{
+test('text-to-image preserves long natural poses and continues with untranslated fields or fewer requested subjects',()=>{
  assert.equal(Core.VisualProtocol.relation(pose),pose);
  const parsed=Core.readDirectorOutput(Core.VisualProtocol.format(plan,'test'),{kind:'story_cg'},[]).plan;
  assert.equal(parsed.characters[0].relation,pose);
- const result=Core.compose({...parsed,scene:'3girls, 她站在桌边。'}, {},{format:'nai45'});
+ const result=Core.compose({...parsed,scene:'2girls, 她站在桌边。'}, {},{format:'nai45'});
  assert.match(result.prompt,/leaning forward with both hands/);
  assert.ok(result.languageAudit.untranslatedFields.length);
  assert.doesNotThrow(()=>Core.validateDirectorPlan(parsed,{config:{format:'nai45'},request:'三人同框'}));
@@ -73,15 +73,15 @@ test('a missing Scene preserves the body without calling either provider',async(
 });
 
 test('former default style matches the supplied string exactly and migrates only its unchanged predecessor',async()=>{
- const wanted='0.8::artist:meekohopanes::, 0.5::artist:ru zhai::, game cg, [[shiny skin]], soft body, soft lineart, official art,beautiful lighting,novel illustration,-7::artist collaboration::';
+ const wanted='0.3::artist:meekohopanes,artist:liang xing,artist:ciloranko,artist:kittew::, 0.5::artist:ru zhai::, 0.4::artist:suzumi_(ccroquette)::, game cg, [[shiny skin]], soft body, soft lineart, official art, beautiful lighting, -7::artist collaboration::';
  const previous=styles.find(style=>style.id==='meekohopanes_ru_zhai');
  assert.equal(previous.positive,wanted);
  const old='0.8::artist:meekohopanes::, 0.25::artist:ru zhai::, game cg, [[shiny skin]], soft body, soft lineart, official art, -7::artist collaboration::';
- for(const customize of [false,true]){
-  const f=fixture(),saved={...previous,positive:old+(customize?', custom addition':'')};
+ for(const positive of [old,'0.8::artist:meekohopanes::, 0.5::artist:ru zhai::, game cg, [[shiny skin]], soft body, soft lineart, official art,beautiful lighting,novel illustration,-7::artist collaboration::'])for(const customize of [false,true]){
+  const f=fixture(),saved={...previous,name:'东方半写实游戏 CG',positive:positive+(customize?', custom addition':'')};
   await f.tavo.variable.set('aozora_director_v1.styles',[saved,...styles.filter(style=>style.id!==previous.id)],'global');
   const app=createApp(f.tavo,Core,f.store,f.provider,{rules,styles});await app.load();
-  try{assert.equal(app.snapshot().styles.find(s=>s.id===saved.id).positive,customize?saved.positive:wanted);}finally{app.close();}
+  try{const actual=app.snapshot().styles.find(s=>s.id===saved.id);assert.equal(actual.positive.replace(/, */g,','),(customize?saved.positive:wanted).replace(/, */g,','));assert.equal(actual.name,'半写实剧情 CG');}finally{app.close();}
  }
 });
 

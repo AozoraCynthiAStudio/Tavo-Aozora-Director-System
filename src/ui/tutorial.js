@@ -144,8 +144,8 @@
       </section>`],
     ['固定和收藏 Seed', `
       <p>Seed 是生图的随机种子。在支持固定 Seed 的链路里，可以用它稳定同一套设置下的生成起点。</p>
-      ${shot('seed', '导演设置里的 Seed 锁定和收藏入口')}
-      ${list([['锁定 Seed', '适合用同一张图的设置做小幅试验。模型、画风、提示词、尺寸或生成参数变化后，画面也可能改变。'], ['收藏 Seed', '在支持返回 Seed 的图片上打开大图收藏，之后从「Seed」页找到。想继续随机抽图时记得解除锁定。']])}`
+      ${shot('seed', '导演设置里的 Seed 固定和收藏入口')}
+      ${list([['固定 Seed', '适合用同一张图的设置做小幅试验。模型、画风、提示词、尺寸或生成参数变化后，画面也可能改变。'], ['收藏 Seed', '在支持返回 Seed 的图片上打开大图收藏，之后从「Seed」页找到。想继续随机抽图时记得解除固定。']])}`
     ]
   ];
   let index = 0;
@@ -167,7 +167,7 @@
     }
     content.scrollTop = 0;
     next.textContent = index === steps.length - 1 ? '完成' : '继续';
-    if (!guide.open) guide.showModal();
+    if (!guide.open) window.ADirectorModal.open(guide);
     fit();
     title.focus({preventScroll: true});
     const demo = byId('ad-guide-demo');
@@ -184,7 +184,7 @@
     if (intro.open || guide.open || end.open) return;
     const settings = byId('ad-settings');
     if (settings.open) settings.close();
-    intro.showModal();
+    window.ADirectorModal.open(intro);
     byId('ad-guide-start').focus({preventScroll: true});
   }
 
@@ -216,7 +216,7 @@
   };
   next.onclick = () => {
     if (index + 1 < steps.length) showStep(index + 1);
-    else { guide.close(); end.showModal(); byId('ad-guide-done').focus(); }
+    else { guide.close(); window.ADirectorModal.open(end); byId('ad-guide-done').focus(); }
   };
   content.addEventListener('click', event => {
     const trigger = event.target.closest('.ad-guide-image-trigger');
@@ -224,7 +224,7 @@
     const source = trigger.querySelector('img');
     previewImage.src = source.currentSrc || source.src;
     previewImage.alt = source.alt;
-    imagePreview.showModal();
+    window.ADirectorModal.open(imagePreview);
   });
   imagePreview.querySelector('button').onclick = () => imagePreview.close();
   imagePreview.addEventListener('click', event => {

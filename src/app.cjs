@@ -203,7 +203,7 @@ function createApp(tavo,core,store,provider,assets,notify){
   const revision=(mid,t=store.token())=>revisions.get(messageKey(mid,t))||0;
   let config=core.settings(),styles=[],profiles=[],designResets=[],favorites=[],requests={},wardrobe=[];const auxiliaryMarker='[adirector-aux:'+core.id('guard')+']';let equipmentBundle={schema:2,events:[]},equipmentQueue=Promise.resolve(),physicalStateBundle=core.PhysicalState.emptyBundle(),physicalState=core.PhysicalState.emptyState(),physicalStateQueue=Promise.resolve();
   function availableStyles(format,mode){if(format===undefined){format=config.format;mode=config.imageService;}return styles.filter(s=>core.styleSupports(s,format,mode));}
-  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'mignon_allenes':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
+  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'nai45_modern_anime_cg':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
   const styleSlot=value=>['nai5','seedream','gpt-image'].includes(value.imageService)?value.imageService:value.format;
   function reconcileStyles(next=config){
     const memories={...(next.styleIds||{})};
@@ -444,7 +444,12 @@ function createApp(tavo,core,store,provider,assets,notify){
     const resolved=core.Wardrobe.resolveFrame(parsed.plan,request.wardrobe||[],enabled);
     const identity=core.reuseRegisteredIdentity(resolved.plan,request,enabled);
     const scaled=core.PhysicalState.protectScale(applyCharacterScale(identity.plan,request.physicalState),request.physicalState),height=core.Height.anchorPlan(scaled,request,enabled);
-    const plan=core.resolveFragments(height.plan,enabled,request.wardrobe||[]);
+    const makeup=new Map((request.physicalState?.makeups||[]).map(row=>[core.PhysicalState.actorKey(row.character),row.value]));
+    const characters=height.plan.characters.map(actor=>{
+      const recorded=makeup.get(core.PhysicalState.actorKey(actor));
+      return actor.frameMakeup||!recorded?actor:{...actor,frameMakeup:recorded};
+    });
+    const plan=core.resolveFragments({...height.plan,characters},enabled,request.wardrobe||[]);
     core.validateDirectorPlan(plan,request);
     return {...resolved,plan,identityAudit:[...identity.audit,...height.audit]};
   }
@@ -767,7 +772,7 @@ function createApp(tavo,core,store,provider,assets,notify){
       await store.guard(t);
       if(sequence!==loadEpoch)return;
     }
-    styles=styles.filter(style=>!['nai45_modern_japanese_cg','nai45_photographic_semireal'].includes(style.id));
+    styles=styles.filter(style=>!['nai45_modern_japanese_cg','nai45_photographic_semireal','nai45_vtuber_anime_cg','nai45_anime_illustration'].includes(style.id));
     const vtuber=assets.styles.find(style=>style.id==='nai45_vtuber_cg');
     if(vtuber&&!await store.get('nai45VtuberStyleV1','global',false)){
       for(const preset of assets.styles.filter(style=>style.format==='nai45'&&['mignon_allenes','nai45_vtuber_cg'].includes(style.id))){
@@ -778,9 +783,78 @@ function createApp(tavo,core,store,provider,assets,notify){
       await store.guard(t);if(sequence!==loadEpoch)return;
     }
     if(vtuber){
-      const previousNegative=vtuber.negative.replace(/,bad arms,no nipples$/,',loli,child body,small body,bad arms');
-      styles=styles.map(style=>style.id===vtuber.id&&style.negative===previousNegative
-        ?{...style,negative:vtuber.negative}:style);
+      if(!await store.get('nai45VtuberStyleV2','global',false)){
+        styles=styles.map(style=>style.id===vtuber.id
+          ?{...style,positive:vtuber.positive,negative:vtuber.negative,useNegative:vtuber.useNegative}:style);
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45VtuberStyleV2',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      const promo=assets.styles.find(style=>style.id==='nai45_promo_illustration');
+      if(promo&&!await store.get('nai45PromoIllustrationV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        if(!styles.some(style=>style.id===promo.id))styles.push(structuredClone(promo));
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45PromoIllustrationV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      if(promo&&!await store.get('nai45PromoAnatomyV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        styles=styles.map(style=>{
+          if(style.id!=='nai45_promo_illustration'||/\bdetached body parts\b/i.test(style.negative))return style;
+          const negative=core.clean(style.negative).replace(/,+$/,'');
+          return {...style,negative:[negative,'detached body parts'].filter(Boolean).join(', ')};
+        });
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45PromoAnatomyV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      const modern=assets.styles.find(style=>style.id==='nai45_modern_anime_cg');
+      if(modern&&!await store.get('nai45ModernAnimeCgV3','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        const index=styles.findIndex(style=>style.id===modern.id);
+        if(index<0)styles.push(structuredClone(modern));
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45ModernAnimeCgV3',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      if(modern&&!await store.get('nai45ModernAnatomyV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        const anatomy=['shared limbs','fused bodies','detached body parts'];
+        styles=styles.map(style=>{
+          if(style.id!==modern.id)return style;
+          const negative=core.clean(style.negative).replace(/[,\s]+$/,'');
+          const existing=new Set(negative.toLowerCase().split(',').map(tag=>tag.trim()
+            .replace(/^-?\d+(?:\.\d+)?::|::$/g,'').replace(/[\[\]{}]/g,'').replace(/[_\s]+/g,' ').trim()));
+          const missing=anatomy.filter(tag=>!existing.has(tag));
+          return missing.length?{...style,negative:[negative,...missing].filter(Boolean).join(', ')}:style;
+        });
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45ModernAnatomyV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      const semiRealistic=assets.styles.find(style=>style.id==='meekohopanes_ru_zhai');
+      if(semiRealistic&&!await store.get('nai45SemiRealisticStoryV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        const previous="0.8::artist:meekohopanes::, 0.5::artist:ru zhai::, game cg, [[shiny skin]], soft body, soft lineart, official art,beautiful lighting,novel illustration,-7::artist collaboration::";
+        styles=styles.map(style=>{
+          if(style.id!==semiRealistic.id)return style;
+          const name=style.name==='东方半写实游戏 CG'?semiRealistic.name:style.name;
+          const positive=canonicalStylePrompt(style.positive)===canonicalStylePrompt(previous)?semiRealistic.positive:style.positive;
+          return {...style,name,positive};
+        });
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45SemiRealisticStoryV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      const finePainted=assets.styles.find(style=>style.id==='nai45_fine_painted_cg');
+      if(finePainted&&!await store.get('nai45FinePaintedStyleV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        if(!styles.some(style=>style.id===finePainted.id))styles.push(structuredClone(finePainted));
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45FinePaintedStyleV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
       const order=new Map(assets.styles.filter(style=>style.format==='nai45').map((style,index)=>[style.id,index]));
       styles.sort((a,b)=>(order.get(a.id)??order.size)-(order.get(b.id)??order.size));
     }
@@ -1069,18 +1143,49 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       profiles=next;equipmentBundle=nextEquipment;wardrobe=core.Wardrobe.replay(nextEquipment);physicalStateBundle=nextPhysicalState;physicalState=core.PhysicalState.replay(nextPhysicalState);emit('profiles');return structuredClone(next[i]);
     }));
   }
+  async function uploadedEditConnection(service){
+    if(core.supportsReferenceEdit({imageService:service})){
+      const connection=await referenceEditConnection(service,true);
+      if(connection.configured&&connection.endpoint)return connection;
+    }else if(['nai45','official','relay'].includes(service)){
+      const connection=await motionConnectionStatus();
+      if(connection.configured&&connection.url)return connection;
+    }else throw Error('当前生图服务不支持参考图图生图，请切换生图服务或移除参考图。');
+    throw Error('请先在「动态」页配置当前服务的图生图接口。');
+  }
+  async function discardPendingReference(request,t){
+    const path=request?.uploadedReference?.pointer;
+    if(!path||Object.values(requests).some(row=>row.uploadedReference?.pointer===path))return;
+    try{await store.guard(t);await tavo.file.delete(path);}catch{}
+  }
   async function queueNext(value={}){
     await store.bind();const t=store.token(),input=core.cleanDirectorInput(await tavo.input.get());await store.guard(t);
     if(value.kind==='character_intro'&&!core.clean(value.targetName))throw Error('请填写目标角色姓名');
+    const service=config.imageService;
+    if(value.referenceData){
+      if(!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.referenceData)||value.referenceData.length>14*1024*1024)throw Error('参考图格式无效或过大，请换一张图。');
+      await uploadedEditConnection(service);
+      await store.guard(t);
+      if(service!==config.imageService)throw Error('生图服务已切换，请重新设定。');
+    }
     if(value.shot)await saveConfig({shot:value.shot});
     const previous=pending,next={id:core.id('request'),kind:value.kind==='character_intro'?'character_intro':'story_cg',request:core.clean(value.request),targetName:core.clean(value.targetName),targetForm:core.clean(value.targetForm)||'默认形态',referenceCharacter:core.clean(value.referenceCharacter).slice(0,160),storyInput:input,shot:config.shot,chatId:t.chatId,createdAt:Date.now()};next.taskId=next.id;next.inputMarker=core.inputMarker(next);
     if(typeof tavo.input.set!=='function')throw Error('当前宿主无法写入导演发送标记，请更新 Tavo');
-    await store.set('pending',next,'chat',t);
-    try{await store.guard(t);const latest=core.cleanDirectorInput(await tavo.input.get());await store.guard(t);await tavo.input.set([latest,next.inputMarker].filter(Boolean).join('\n'));await store.guard(t);if(!String(await tavo.input.get()).includes(next.inputMarker))throw Error('导演标记未写入输入框，请重试设定');pending=next;}
-    catch(error){if(store.token().epoch===t.epoch&&store.token().chatId===t.chatId){pending=previous;try{await store.set('pending',previous,'chat',t);}catch{}}throw error;}
+    try{
+      if(value.referenceData){
+        const filename='ad_reference_'+next.id+'.png';
+        next.uploadedReference={pointer:'files/chat/'+filename,service};
+        await store.guard(t);
+        const saved=await tavo.file.save(filename,value.referenceData,{encoding:'dataUrl',scope:'chat'});
+        if(saved!==next.uploadedReference.pointer)throw Error('参考图未能保存，请重新选图。');
+      }
+      await store.set('pending',next,'chat',t);
+      await store.guard(t);const latest=core.cleanDirectorInput(await tavo.input.get());await store.guard(t);await tavo.input.set([latest,next.inputMarker].filter(Boolean).join('\n'));await store.guard(t);if(!String(await tavo.input.get()).includes(next.inputMarker))throw Error('导演标记未写入输入框，请重试设定');pending=next;}
+    catch(error){if(store.token().epoch===t.epoch&&store.token().chatId===t.chatId){pending=previous;try{await store.set('pending',previous,'chat',t);}catch{}}await discardPendingReference(next,t);throw error;}
+    await discardPendingReference(previous,t);
     emit('pending');notice('已设置下一轮任务，发送消息后执行；可在导演入口取消');return pending;
   }
-  async function cancelPending(){const t=store.token(),marker=pending?.inputMarker;await store.guard(t);if(marker){const draft=String(await tavo.input.get()||'');await store.guard(t);if(draft.includes(marker))await tavo.input.set(draft.replace(marker,'').trim());}pending=null;await store.set('pending',null,'chat',t);emit('pending');}
+  async function cancelPending(){const t=store.token(),previous=pending,marker=previous?.inputMarker;await store.guard(t);if(marker){const draft=String(await tavo.input.get()||'');await store.guard(t);if(draft.includes(marker))await tavo.input.set(draft.replace(marker,'').trim());}pending=null;await store.set('pending',null,'chat',t);await discardPendingReference(previous,t);emit('pending');}
   async function prepare(event){
     try{return await prepareGeneration(event);}
     catch(error){finishRegeneration(event.generationId);throw error;}
@@ -1138,7 +1243,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     if(request.kind!=='wardrobe_sync'&&!core.isPhotorealDirect(request.config)&&request.config.seedFixed)core.seedValue(request.config.seedValue,request.config.format);
     if(request.kind==='character_intro')request.freshFromDeletion=!profiles.some(p=>core.Wardrobe.key(p)===core.Wardrobe.key({name:request.targetName,form:request.targetForm}))&&designResets.some(p=>core.Wardrobe.key(p)===core.Wardrobe.key({name:request.targetName,form:request.targetForm}));
     if(request.kind!=='wardrobe_sync')await captureDirectorFrame(request.config,t);
-    const instruction=request.kind==='wardrobe_sync'?[core.Wardrobe.instruction(request.id,request.wardrobe,profiles.filter(p=>p.enabled!==false)),core.PhysicalState.scaleInstruction(request.physicalState),core.PhysicalState.updateInstruction({allowScale:true,allowAdult:false})].filter(Boolean).join('\n\n'):core.buildInstruction(request,assets.rules,profiles.filter(p=>p.enabled!==false));
+    const instruction=request.kind==='wardrobe_sync'?[core.Wardrobe.instruction(request.id,request.wardrobe,profiles.filter(p=>p.enabled!==false)),core.PhysicalState.scaleInstruction(request.physicalState),core.PhysicalState.makeupInstruction(request.physicalState),core.PhysicalState.updateInstruction({allowScale:true,allowAdult:false,allowMakeup:true})].filter(Boolean).join('\n\n'):core.buildInstruction(request,assets.rules,profiles.filter(p=>p.enabled!==false));
     request.directorInstruction=instruction;requests[request.id]=request;requests=retainRequests(requests,24);
     await store.set('requests',requests,'chat',t);await store.guard(t);
     if(event.source==='regeneration'&&request.kind!=='wardrobe_sync'&&request.messageId){
@@ -1205,6 +1310,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     const prompt=[instruction,
       request.newScene?'画面要求为空时，从这条回复另选一幕；有要求时按要求选景。':'',
       request.newScene&&request.previousScene?'原图定格（用于避免重复取景）：'+JSON.stringify(request.previousScene):'',
+      request.castBudgetRepair?'原方案的三人提示词超出预算。保持正文中的互动与玩家指定的镜头，只重写画面方案，最多两位清晰主体，其余保留必要局部。':'',
       '当前回复：'+prose
     ].filter(Boolean).join('\n\n');
     const raw=await ownedText(prompt,{context:false});
@@ -1215,6 +1321,14 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       throw Error('未生成可用的画面方案：文本模型未返回完整的场景和人物数据，未提交生图。');
     }
     const resolved=resolveEquipmentVisual(parsed,request);
+    const count=Math.max(resolved.plan.characters.length,core.validateCastLimit(resolved.plan,request).sceneTagCount||0);
+    if(count===3&&request.config?.format==='nai45'&&request.config.imageService!=='nai5'){
+      try{core.validateThreePersonBudget(resolved.plan,core.compose(resolved.plan,request.style,request.config),request.config);}
+      catch(error){
+        if(error.code!=='DIRECTOR_CAST_BUDGET'||request.castBudgetRepair)throw error;
+        return directSavedVisual({...request,castBudgetRepair:true},prose,t);
+      }
+    }
     return {...resolved,directorInstruction:prompt,directorOutputAudit:auditDirectorOutput(text,prompt,resolved.plan,core)};
   }
   // Host save notifications can arrive before the message can be read. Keep
@@ -1339,7 +1453,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     const content=storedPlan?text:core.Wardrobe.strip(core.renderVisual(text,parsed,request,plan))+(endingUpdates.length?core.Wardrobe.payload(envelope(request,endingUpdates)):'');await store.guard(t);
     if(!storedPlan){if(typeof tavo.message.update!=='function')throw Error('宿主不支持修复此条消息，请使用「新增」补图');await tavo.message.update({id:Number(mid)||mid,content});await store.guard(t);}const proof=await getMessage(mid);
     if(!proof||core.storyText(proof?.content||proof?.text||'')!==core.storyText(content))throw Error('修复消息未确认，未提交生图');try{await syncEquipmentMessage(mid,proof,t);}catch(error){notice('装备记录暂未同步：'+error.message);}
-    return store.mutateRecord(mid,r=>({...r,requestId:request.id,kind:request.kind,generationId:request.generationId,plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,physicalState:request.physicalState,renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:resolved.identityAudit||[],wardrobeAudit:resolved.audit,bodyHash:core.fingerprint(core.storyText(content)),status:'queued',error:''}),t);
+    return store.mutateRecord(mid,r=>({...r,requestId:request.id,kind:request.kind,generationId:request.generationId,request:request.request||'',storyInput:request.storyInput||'',uploadedReference:request.uploadedReference||null,plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,physicalState:request.physicalState,renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:resolved.identityAudit||[],wardrobeAudit:resolved.audit,bodyHash:core.fingerprint(core.storyText(content)),status:'queued',error:''}),t);
   }
 
   function compactEquipmentText(text){let result=String(text);for(const span of ProtocolBoundary.ownedComments(result,'ad-equipment').filter(m=>m.text.startsWith('<!--ad-equipment:')).reverse()){const payload=core.Wardrobe.readPayload(span.text);if(payload)result=result.slice(0,span.start)+'<!--ad-equipment-ref:'+payload.id+'-->'+result.slice(span.end);}return result;}
@@ -1408,10 +1522,40 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       const text=current?.content||current?.text||'',binding=core.readSaved(text)||core.readFailure(text);
       return !!current&&sourceRevision===revision(summary.id,t)&&currentBodyHash===core.fingerprint(core.storyText(text))&&binding?.requestId===request.id;
     };
-    const plan=saved.plan||request.plan;
+    let plan=saved.plan||request.plan,visualRecovery=null;
+    let failure=request.visualError||saved.reason||'导演未返回可用的画面方案';
+    let failureCode=request.visualErrorCode||saved.code;
+    if(plan&&!saved.error&&request.config?.format==='nai45'&&request.config.imageService!=='nai5'){
+      const count=Math.max(plan.characters.length,core.validateCastLimit(plan,request).sceneTagCount||0);
+      if(count===3){
+        try{core.validateThreePersonBudget(plan,core.compose(plan,request.style,request.config),request.config);}
+        catch(error){
+          if(error.code!=='DIRECTOR_CAST_BUDGET')throw error;
+          failure=error.message;failureCode=error.code;
+          if(!await verifySource())return;
+          try{
+            const recovered=await directSavedVisual({...request,castBudgetRepair:true},core.storyText(message.content||message.text||''),t);
+            if(!await verifySource())return;
+            plan=recovered.plan;
+            request.initialDirectorInstruction=request.directorInstruction;
+            request.directorInstruction=recovered.directorInstruction;
+            request.directorOutputAudit=recovered.directorOutputAudit;
+            request.identityAudit=recovered.identityAudit;
+            request.wardrobeAudit=recovered.audit;
+            visualRecovery={method:'director',reason:failure};
+          }catch(error){
+            if(!await verifySource())return;
+            failure+=' 重写失败：'+error.message;
+            plan=null;
+          }
+        }
+      }
+    }
     if(saved.error||!plan){
-      const reason=request.visualError||saved.reason||'导演未返回可用的画面方案';
-      const message='本轮画面方案不完整。可点击「＋」补图，或重新生成本轮对话。';
+      const reason=failure;
+      const message=['DIRECTOR_CAST_LIMIT','DIRECTOR_CAST_BUDGET'].includes(failureCode)
+        ?reason+'可点「＋」重新选景，让其余参与者只局部入镜。'
+        :'本轮画面方案不完整。可点击「＋」补图，或重新生成本轮对话。';
       const failed=await store.mutateRecord(summary.id,async record=>{
         if(record.requestId===request.id&&(record.plan||terminalDirectorError(record.errorCode)))return;
         if(!await verifySource())return;
@@ -1434,7 +1578,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     const record=await store.mutateRecord(summary.id,async rec=>{
       if((rec.plan&&rec.requestId===request.id)||!await verifySource())return;
       committed=true;
-       return {...rec,chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,userMessageId:request.userMessageId||'',kind:request.kind,generationId:request.generationId,storyInput:request.storyInput||'',request:request.request||'',plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,directorOutputAudit:request.directorOutputAudit||auditDirectorOutput(message.content||message.text||'',request.directorInstruction||'',plan,core),renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:request.identityAudit||[],wardrobeBefore:request.wardrobe||[],wardrobeAudit:request.wardrobeAudit||[],wardrobeWarning:request.wardrobeWarning||'',physicalState:request.physicalStateAfter||request.physicalState||core.PhysicalState.emptyState(),timings:{requestCreatedAt:request.createdAt,preparedAt:request.preparedAt,textCompletedAt:request.textCompletedAt,eventReceivedAt,messageReadMs:Date.now()-messageReadStartedAt,queuedAt:Date.now()},bodyHash:core.fingerprint(core.storyText(message.content||message.text||'')),visualRecovery:null,status:autoGenerate?'queued':'ready',error:'',errorCode:'',errorSource:'',errorDetail:'',updatedAt:Date.now()};
+       return {...rec,chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,userMessageId:request.userMessageId||'',kind:request.kind,generationId:request.generationId,storyInput:request.storyInput||'',request:request.request||'',uploadedReference:request.uploadedReference||null,plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,directorOutputAudit:request.directorOutputAudit||auditDirectorOutput(message.content||message.text||'',request.directorInstruction||'',plan,core),renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:request.identityAudit||[],wardrobeBefore:request.wardrobe||[],wardrobeAudit:request.wardrobeAudit||[],wardrobeWarning:request.wardrobeWarning||'',physicalState:request.physicalStateAfter||request.physicalState||core.PhysicalState.emptyState(),timings:{requestCreatedAt:request.createdAt,preparedAt:request.preparedAt,textCompletedAt:request.textCompletedAt,eventReceivedAt,messageReadMs:Date.now()-messageReadStartedAt,queuedAt:Date.now()},bodyHash:core.fingerprint(core.storyText(message.content||message.text||'')),visualRecovery,status:autoGenerate?'queued':'ready',error:'',errorCode:'',errorSource:'',errorDetail:'',updatedAt:Date.now()};
     },t);
     if(!committed){
       if(record.plan&&record.requestId===request.id)return record;
@@ -1473,6 +1617,11 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       if(mode==='replace'&&!record.images.some(i=>i.id===sourceImageId))throw Error('要重抽的图片已不存在');
       if(newMotion&&(!sourceImageId||!source?.pointer))throw Error('请选择一张静态图片申请动态');
       if(motionReplay&&(!sourceImageId||!source?.motion?.sourcePointer||!source?.prompt))throw Error('这张图片没有可重放的动态任务');
+      const upload=mode!=='motion'&&mode!=='motion-replay'&&!extra&&!overridePlan?source.uploadedReference:null;
+      if(upload&&upload.service!==config.imageService)throw Error('请切回这项任务原先配置的图生图服务后重试。');
+      const uploadConnection=upload?await uploadedEditConnection(upload.service):null;
+      if(upload&&!await tavo.file.exists(upload.pointer))throw Error('这项任务的参考图已无法读取。请重新添加参考图。');
+      if(upload&&core.supportsReferenceEdit({imageService:upload.service}))extra={referenceService:upload.service,editConnection:uploadConnection};
       const sourceService=core.imageSeedService(source);
       if((motionReplay||(newMotion&&!extra?.still)||extra?.referenceMotion)&&core.imageServiceChange(source,config)){
         throw Error('动态 CG 需要使用来源图片的生图链路，请先切回原链路。');
@@ -1498,8 +1647,17 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         ?{...source.config,ratio:config.ratio,seedFixed:config.seedFixed,seedValue:config.seedValue}
         :{...source.config,format:config.format,ratio:config.ratio,styleId:config.styleId,seedFixed:config.seedFixed,seedValue:config.seedValue};
       if((extra?.newScene||extra?.tuning)&&extra.shot)cfg.shot=extra.shot;
+      const nai45StillEdit=!!((newMotion&&extra?.still)||(upload&&!extra?.referenceService));
+      let stillEditSize=null;
+      if(nai45StillEdit){
+        const provider=config.imageService==='official'?'official':config.imageService==='relay'?'thirdparty':undefined;
+        const settings=await generationSettings(provider,'nai45');
+        const frame=upload&&!record.images.length?record.config?.directorFrame:null;
+        const {width,height}=frame?.provider===settings.connection.provider?frame:settings.relay;
+        stillEditSize={sizeMode:'custom',width,height};
+      }
       let selectedMotion=null;
-      if(newMotion||motionReplay){const apiSettings=await tavo.variable.get('aozora_direct_official_v1','global')||{},motionConnection=await tavo.variable.get('aozora_motion_connection_v1','global')||{},dynamic=Dynamic.validate(Dynamic.normalize(apiSettings.parameters,apiSettings.strength));cfg.format='nai45';cfg.imageService=sourceService||'nai45';cfg.styleId=source.config?.styleId||style.id;cfg.ratio='api';const seed=source.seed;if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('所选图片缺少可确认的 Seed，无法沿用原图生成动态');cfg.seedFixed=true;cfg.seedValue=String(seed);const original=source.motion?.transport?.providerRequest?.extraBody||source.requestAudit?.extraBody||{},metadata=source.metadata||{},fallback=source.config?.generationParameters||{},get=(name,other)=>metadata[name]??original[other||name]??fallback[name];selectedMotion={provider:motionConnection.provider||'official',parameters:{...dynamic,sizeMode:'source',steps:get('steps')??28,scale:get('scale')??5.5,sampler:get('sampler')||'k_dpmpp_2m',model:source.config?.generationModel||dynamic.model},fallbackFields:['steps','scale','sampler'].filter(k=>get(k)==null)};}
+      if(newMotion||motionReplay){const apiSettings=await tavo.variable.get('aozora_direct_official_v1','global')||{},motionConnection=await tavo.variable.get('aozora_motion_connection_v1','global')||{},dynamic=Dynamic.validate(Dynamic.normalize(apiSettings.parameters,apiSettings.strength));cfg.format='nai45';cfg.imageService=sourceService||'nai45';cfg.styleId=source.config?.styleId||style.id;cfg.ratio='api';const seed=source.seed;if(!Number.isSafeInteger(seed)||seed<0||seed>4294967295)throw Error('所选图片缺少可确认的 Seed，无法沿用原图生成动态');cfg.seedFixed=true;cfg.seedValue=String(seed);const original=source.motion?.transport?.providerRequest?.extraBody||source.requestAudit?.extraBody||{},metadata=source.metadata||{},fallback=source.config?.generationParameters||{},get=(name,other)=>metadata[name]??original[other||name]??fallback[name];selectedMotion={provider:motionConnection.provider||'official',parameters:{...dynamic,sizeMode:'source',...stillEditSize,steps:get('steps')??28,scale:get('scale')??5.5,sampler:get('sampler')||'k_dpmpp_2m',model:source.config?.generationModel||dynamic.model},fallbackFields:['steps','scale','sampler'].filter(k=>get(k)==null)};}
       let staticSettings=null;
       if(!newMotion&&!motionReplay){
         cfg.imageService=config.imageService;cfg.width=config.width;cfg.height=config.height;
@@ -1551,7 +1709,8 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         }
         trace('image.compile.scene-translation',{chatId:t.chatId,messageId:key,jobId:job.id,status:sceneTranslation.status});
       }
-      let compiled;try{trace('image.compile.started',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,sourceImageId:sourceImageId||'',planCharacters:plan.characters?.length||0,sceneChars:String(plan.scene||'').length,format:cfg.format,ratio:cfg.ratio});compiled=core.compose(renderPlan,style,cfg);if(redrawAdaptation)compiled.languageAudit={...compiled.languageAudit,redrawAdaptation};if(sceneTranslation)compiled.languageAudit={...compiled.languageAudit,sceneTranslation,...(sceneTranslation.status==='fallback'?{warning:'场景英文补译未完成，已按原方案生成。'}:{})};trace('image.compile.completed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,syntax:compiled.syntax,promptChars:String(compiled.prompt||'').length,promptFingerprint:core.fingerprint(compiled.prompt||'')});}catch(error){
+      let compiled;try{if(cfg.format==='nai45'&&cfg.imageService!=='nai5'&&!newMotion&&!motionReplay)core.validateDirectorPlan(renderPlan,{config:cfg,request:pictureRequest});
+        trace('image.compile.started',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,sourceImageId:sourceImageId||'',planCharacters:plan.characters?.length||0,sceneChars:String(plan.scene||'').length,format:cfg.format,ratio:cfg.ratio});compiled=core.compose(renderPlan,style,cfg);if(redrawAdaptation)compiled.languageAudit={...compiled.languageAudit,redrawAdaptation};if(sceneTranslation)compiled.languageAudit={...compiled.languageAudit,sceneTranslation,...(sceneTranslation.status==='fallback'?{warning:'场景英文补译未完成，已按原方案生成。'}:{})};trace('image.compile.completed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,syntax:compiled.syntax,promptChars:String(compiled.prompt||'').length,promptFingerprint:core.fingerprint(compiled.prompt||'')});}catch(error){
         trace('image.compile.failed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,errorName:String(error?.name||''),errorMessage:String(error?.message||error)});const failed=await store.mutateRecord(key,r=>({...r,status:'failed',error:error.message,errorCode:error.code||'visual-compile',errorStatus:null,errorSource:'director-compile'}),t);emit('record',{messageId:key,record:failed});throw error;
       }
       if(!newMotion&&!motionReplay&&(record.kind==='story_cg'||compiled.syntax==='nai5-pipe')){
@@ -1569,6 +1728,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
           }
         }
       }
+      if(!newMotion&&!motionReplay)core.validateThreePersonBudget(renderPlan,compiled,cfg);
       const promptSpec=newMotion?extra?.promptSpec:motionReplay?source.motion.promptSpec:null;
       if(promptSpec&&!promptSpec.finalState&&!promptSpec.originalEdit){const delta=Motion.compile(promptSpec,style,cfg.format);compiled.prompt=delta.prompt;compiled.options={...compiled.options,negativePrompt:delta.negativePrompt};compiled.characters=[];compiled.sections={base:delta.prompt,characters:[]};compiled.syntax='motion-delta';compiled.budgetAudit=null;}
       
@@ -1642,7 +1802,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       }
       if(extra?.referenceService){
         const edit=extra.editConnection;
-        compiled.options.referenceImages=[extra.referenceReplay?source.motion.sourcePointer:source.pointer];
+        compiled.options.referenceImages=[upload?.pointer||(extra.referenceReplay?source.motion.sourcePointer:source.pointer)];
         if(extra.referenceReplay){compiled.prompt=source.prompt;compiled.sections=source.sections;compiled.renderedScene=source.renderedScene;}
         else if(extra.referenceService!=='nai5')compiled.prompt='Edit the supplied source image to match this target frame. Preserve recognizable people and details that were not requested to change.\n\n'+compiled.prompt+(extra.tuning&&extra.request?'\n\nRequested edit: '+extra.request:'');
         if(extra.referenceService==='nai5'){
@@ -1655,6 +1815,18 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
           else{compiled.gptImageConnection=edit;compiled.gptImageEdit=true;compiled.gptImageSize=core.gptImageSize(edit.model,cfg.gptImageResolution,cfg.gptImageRatio);}
         }
         cfg.generationModel=edit.model;
+      }
+      if(upload){
+        if(!extra?.referenceService){
+          const settings=await tavo.variable.get('aozora_direct_official_v1','global')||{};
+          compiled.officialDirect=true;
+          compiled.staticDirect=false;
+          compiled.directProvider=uploadConnection.provider;
+          compiled.directSettings={...Dynamic.validate(Dynamic.normalize(settings.parameters,settings.strength)),...stillEditSize};
+          compiled.options.referenceImages=[upload.pointer];
+          cfg.generationModel=compiled.directSettings.model;
+        }
+        if(pictureRequest)compiled.prompt+='\n\nRequested edit: '+pictureRequest;
       }
       if(selectedMotion)cfg.inheritedParameterFallbacks=selectedMotion.fallbackFields;
       // Fixed Seed is useful for controlled A/B comparisons of styles,
@@ -1692,7 +1864,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         const originalContext=source.directorContext;
         const directorOutput=extra?.newScene?extra.directorOutputAudit:source.executionAudit?.directorOutput||record.directorOutputAudit;
         const directorContext={requestId:record.requestId,taskId:record.taskId,generationId:record.generationId,request:extra?.newScene?extra.request:core.clean(extra?.request)||originalContext?.request||record.request||record.renderIntent?.sources?.pictureRequest||'',storyInput:extra?.storyInput||record.storyInput||'',instruction:extra?.directorInstruction||originalContext?.instruction||record.directorInstruction||null,initialInstruction:extra?.initialDirectorInstruction||requests[record.requestId]?.initialDirectorInstruction||originalContext?.initialInstruction||null,recovery:record.visualRecovery||null,identityAudit:extra?.identityAudit||record.identityAudit||[],wardrobeAudit:extra?.wardrobeAudit||record.wardrobeAudit||[],sourceImageId:sourceImageId||null};
-        const item={id:job.id,...result,timings:{...rec.timings,...result.timings},directorContext,...(replacesImageId?{replacesImageId}:{}),...(motionMeta?{motion:motionMeta}:{}),...(extra?.motionDerived?{motionDerived:true}:{}),createdAt:Date.now(),kind:record.kind,service:core.seedService(cfg,compiled.syntax),plan,renderedScene:compiled.renderedScene,scaleAudit:compiled.scaleAudit,renderIntent,renderAudit:compiled.renderAudit,languageAudit:compiled.languageAudit,prompt:compiled.prompt,sections:compiled.sections,syntax:compiled.syntax,options:compiled.options,budgetAudit:compiled.budgetAudit,style,config:cfg,executionAudit:{schema:'aozora-execution-audit-v1',capturedAt:Date.now(),directorOutput:directorOutput||null,adultRules:directorOutput?.adultRules||{gateProvided:null,gateResult:'UNKNOWN_NO_DIRECTOR_OUTPUT_AUDIT'},stages:{directorPlan:{scene:plan?.scene||'',characters:(plan?.characters||[]).map(c=>({name:c.name,form:c.form||'',identity:c.identity||'',equipment:c.equipment||null}))},compiled:{scene:compiled.renderedScene||compiled.sections?.base||'',sections:compiled.sections||null,characters:(compiled.characters||[]).map(c=>({name:c.name,identity:c.identity||'',outfit:c.outfit||'',prompt:c.prompt||''})),syntax:compiled.syntax||'',format:compiled.format||''}},comparison:{directorCharacterNames:(plan?.characters||[]).map(c=>c.name),compiledCharacterNames:(compiled.characters||[]).map(c=>c.name),characterListChanged:JSON.stringify((plan?.characters||[]).map(c=>c.name))!==JSON.stringify((compiled.characters||[]).map(c=>c.name)),directorScene:plan?.scene||'',compiledScene:compiled.renderedScene||compiled.sections?.base||'',sceneChanged:(plan?.scene||'')!==(compiled.renderedScene||compiled.sections?.base||'')},visualConsistency:{status:'UNKNOWN_NOT_EVALUATED',reason:'当前版本不调用视觉模型进行图片语义核验。'}},kept:true};
+        const item={id:job.id,...result,...(upload?{uploadedReference:upload}:{}),timings:{...rec.timings,...result.timings},directorContext,...(replacesImageId?{replacesImageId}:{}),...(motionMeta?{motion:motionMeta}:{}),...(extra?.motionDerived?{motionDerived:true}:{}),createdAt:Date.now(),kind:record.kind,service:core.seedService(cfg,compiled.syntax),plan,renderedScene:compiled.renderedScene,scaleAudit:compiled.scaleAudit,renderIntent,renderAudit:compiled.renderAudit,languageAudit:compiled.languageAudit,prompt:compiled.prompt,sections:compiled.sections,syntax:compiled.syntax,options:compiled.options,budgetAudit:compiled.budgetAudit,style,config:cfg,executionAudit:{schema:'aozora-execution-audit-v1',capturedAt:Date.now(),directorOutput:directorOutput||null,adultRules:directorOutput?.adultRules||{gateProvided:null,gateResult:'UNKNOWN_NO_DIRECTOR_OUTPUT_AUDIT'},stages:{directorPlan:{scene:plan?.scene||'',characters:(plan?.characters||[]).map(c=>({name:c.name,form:c.form||'',identity:c.identity||'',equipment:c.equipment||null}))},compiled:{scene:compiled.renderedScene||compiled.sections?.base||'',sections:compiled.sections||null,characters:(compiled.characters||[]).map(c=>({name:c.name,identity:c.identity||'',outfit:c.outfit||'',prompt:c.prompt||''})),syntax:compiled.syntax||'',format:compiled.format||''}},comparison:{directorCharacterNames:(plan?.characters||[]).map(c=>c.name),compiledCharacterNames:(compiled.characters||[]).map(c=>c.name),characterListChanged:JSON.stringify((plan?.characters||[]).map(c=>c.name))!==JSON.stringify((compiled.characters||[]).map(c=>c.name)),directorScene:plan?.scene||'',compiledScene:compiled.renderedScene||compiled.sections?.base||'',sceneChanged:(plan?.scene||'')!==(compiled.renderedScene||compiled.sections?.base||'')},visualConsistency:{status:'UNKNOWN_NOT_EVALUATED',reason:'当前版本不调用视觉模型进行图片语义核验。'}},kept:true};
         // Keep the returned artifact in memory if record persistence fails. Never silently resubmit.
         job.result=item;
         rec=await store.mutateRecord(key,async r=>{await ensureTarget();return {...r,images:commitImage(r,item),currentImageId:item.id,recoverableImage:null,status:'done',error:'',budgetAudit:item.budgetAudit,warning:[r.wardrobeWarning,item.renderAudit?.warning,item.languageAudit?.warning,item.budgetAudit?.warning,item.verification?.warning].filter(Boolean).join('；'),timings:{...r.timings,...result.timings,commitStartedAt:Date.now()},updatedAt:Date.now()};},t);trace('image.record.committed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,imageId:item.id,imageCount:rec.images?.length||0,currentImageId:rec.currentImageId||'',pointerReturned:!!item.pointer});
@@ -1850,8 +2022,17 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     for(const row of replaced)await removeAvatar(row.avatar?.pointer,t);
     return profile;
   }
-  async function favorite(item,note=''){if(item?.seed===null||item?.seed===undefined)throw Error('这张图片没有可收藏的结果 Seed');const service=item.service||core.seedService(item.config||config,item.syntax);const seed=String(item.seed);const next=favorites.filter(x=>!(core.favoriteSeedService(x)===service&&String(x.seed)===seed));next.unshift({seed,service,note:core.clean(note),time:Date.now()});await saveFavorites(next);}
-  async function saveFavorites(value){favorites=value;await store.set('favorites',favorites,'global');emit('settings');}
+  async function favorite(item,note=''){
+    if(item?.seed===null||item?.seed===undefined)throw Error('这张图片没有可收藏的结果 Seed');
+    const service=item.service||core.seedService(item.config||config,item.syntax),seed=String(item.seed);
+    const matches=row=>core.favoriteSeedService(row)===service&&String(row.seed)===seed;
+    const previous=favorites.find(matches),source=previous?.source||(item.id&&/^files\/(?:chat|global)\/[^/]+$/.test(item.pointer||'')
+      ?{pointer:item.pointer,imageId:String(item.id),messageId:String(item.messageId||''),chatId:store.token().chatId}:null);
+    const next=favorites.filter(row=>!matches(row));
+    next.unshift({...previous,seed,service,note:core.clean(note),time:Date.now(),...(source?{source}:{manual:previous?.manual??!previous})});
+    await saveFavorites(next);
+  }
+  async function saveFavorites(value){await store.set('favorites',value,'global');favorites=value;emit('settings');}
   async function removeImage(mid,imageId){const t=store.token(),record=await store.readRecord(mid),image=record?.images.find(i=>i.id===imageId);if(!image)throw Error('这张图片已不存在');const next=await store.mutateRecord(mid,r=>{r.images=r.images.filter(x=>x.id!==imageId);r.currentImageId=r.images.at(-1)?.id||'';if(!r.images.length&&r.status!=='generating'){r.status='idle';r.error='';}return r;},t);if(!next.images.length&&next.status==='idle'){tracker.dropMessage(mid);emit('activity',{activity:tracker.snapshot()});}emit('record',{messageId:String(mid),record:next});if(globalGalleryName.test(image.pointer))await deleteArchivedImage(image.pointer,t);else scheduleFileCleanup([image.pointer,image.motion?.sourcePointer],t);return next;}
   async function toggleKept(mid,imageId){const t=store.token();const next=await store.mutateRecord(mid,r=>{const image=r.images.find(x=>x.id===imageId);if(!image)throw Error('找不到图片');image.kept=!image.kept;return r;},t);emit('record',{messageId:String(mid),record:next});return next;}
   function openingWardrobeForReply(mid,message,record){

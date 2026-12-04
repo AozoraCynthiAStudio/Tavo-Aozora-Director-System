@@ -20,7 +20,7 @@
    if(option.hidden)continue;const b=document.createElement('button');b.type='button';b.textContent=option.textContent;b.disabled=option.disabled;b.setAttribute('aria-pressed',String(option.selected));
    b.addEventListener('click',()=>{select.value=option.value;select.dispatchEvent(new Event('input',{bubbles:true}));select.dispatchEvent(new Event('change',{bubbles:true}));picker.close();});choices.append(b);
   }
-  if(!picker.open){window.ADirectorSettingsNotices?.prepareDialog(picker);picker.showModal();}
+  if(!picker.open)window.ADirectorModal.open(picker);
  }
  function click(event){
   const select=event.target.closest('select');
@@ -37,7 +37,7 @@
  function mountDialog(dialog){
   if(dialog.dataset.ppPopup)return;
   dialog.dataset.ppPopup='true';dialog.dataset.adSurface='popup';dialog.classList.add('ph-dialog');
-  const nodes=[...dialog.childNodes];
+  const nodes=[...dialog.childNodes].filter(node=>!node.classList?.contains('ad-modal-focus'));
   const position=document.createElement('div');position.className='ph-pop-position';
   const card=document.createElement('div');card.className='ph-pop-card';
   if(dialog.id==='ad-avatar-crop')card.classList.add('ad-avatar-crop-card');

@@ -10,7 +10,7 @@
 <span id="ad-launcher-live" class="ad-sr-only" aria-live="polite">
 </span>
 </button>
-<dialog id="ad-next" class="ad-modal ad-action-modal">
+<dialog id="ad-next" class="ad-modal ad-action-modal" aria-labelledby="ad-next-title">
 <form method="dialog" id="ad-next-form">
 <div class="ad-dialog-body">
 <h3 id="ad-next-title">导演下一幕</h3>
@@ -38,10 +38,19 @@
 </label>
 </div>
 </div>
+<section id="ad-next-reference-image" class="ad-next-reference-image" aria-label="本轮参考图" hidden>
+  <div class="ad-next-reference-thumb">
+    <button id="ad-next-reference-preview" type="button" aria-label="查看参考图"><img id="ad-next-reference-thumbnail" alt=""></button>
+    <button id="ad-next-reference-remove" type="button" aria-label="移除参考图">移除</button>
+  </div>
+  <div class="ad-next-reference-copy"><strong id="ad-next-reference-filename"></strong><span>图生图参考</span></div>
+</section>
 <p id="ad-next-error" role="alert">
 </p>
 </div>
-<footer>
+<input id="ad-next-reference-file" type="file" accept="image/*" hidden>
+<footer class="ad-next-actions">
+<button type="button" id="ad-next-reference-add">＋ 参考图</button>
 <button type="button" id="ad-next-cancel">返回</button>
 <button type="submit">设定下一轮</button>
 </footer>
@@ -166,7 +175,7 @@
 </svg>收藏</button>
 <label class="studio-seed-toggle">
 <input id="ad-director-seed-fixed" type="checkbox" aria-label="固定 Seed">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg><span id="city-seed-lock-label">锁定</span>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg><span id="city-seed-lock-label">固定</span>
 <i class="studio-toggle" aria-hidden="true">
 </i>
 </label></div>
@@ -619,6 +628,7 @@
 <small>点击使用 · 右上角编辑</small>
 </div>
 <p id="city-style-cover-error" role="alert" hidden></p>
+<input id="city-style-cover-file" type="file" accept="image/*" hidden>
 <div id="ad-style-cards"></div>
 <p class="ad-style-page-note">点击封面区域可上传或更换图片。</p>
 </div>
@@ -721,7 +731,7 @@
 </svg>收藏</button>
 <label class="studio-seed-toggle">
 <input id="ad-seed-fixed" type="checkbox" aria-label="固定 Seed">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg><span id="city-collection-seed-lock-label">锁定</span>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg><span id="city-collection-seed-lock-label">固定</span>
 <i class="studio-toggle" aria-hidden="true">
 </i>
 </label></div>
@@ -821,6 +831,7 @@
 <div class="ad-dialog-body">
 <h3>确认删除？</h3>
 <p>从当前回复和图库移除图片，清理未被引用的文件。已登记的角色档案保留。</p>
+<p id="ad-image-delete-seed-hint" hidden>这张图关联了收藏的 Seed。删除图片后，Seed 仍可使用，收藏里会标记来源图不可用。</p>
 <p id="ad-image-delete-error" role="alert">
 </p>
 </div>
@@ -906,10 +917,10 @@
 <button id="ad-manage-submit" type="button" class="ad-primary">确认</button>
 </footer>
 </dialog>
-<dialog id="ad-registration-result" class="ad-modal ad-action-modal">
+<dialog id="ad-registration-result" class="ad-modal ad-action-modal" aria-labelledby="ad-registration-result-title">
 <div class="ad-dialog-body">
 <h3 id="ad-registration-result-title">登记完成</h3>
-<div id="ad-registration-result-text">
+<div id="ad-registration-result-text" tabindex="0" aria-label="登记结果正文">
 </div>
 </div>
 <footer class="ad-single-action">

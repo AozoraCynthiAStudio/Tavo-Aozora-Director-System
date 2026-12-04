@@ -63,18 +63,4 @@ function anchorPlan(plan,request={},profiles=[]){
  return {plan:{...plan,characters},audit};
 }
 function registrationIdentity(identity,sourceIdentity,previousIdentity){return pin(identity,extract(sourceIdentity)||extract(previousIdentity));}
-function relativeCue(plan,format,crop){
- if(plan.characters.length!==2||/height difference|size difference|taller than|same eye level|equal eye level|same apparent height/i.test(plan.scene))return '';
- if(crop==='upper'){
-  const visibleComparison=/\b(?:looks?|looking|glances?|glancing|gazes?|gazing) (?:up|down) (?:at|toward)\b|\b(?:eyes?|shoulders?|eye(?:line| level)|shoulder(?: line| heights?))\b[^,.;]{0,45}\b(?:higher|lower|above|below)\b|\b(?:higher|lower|above|below)\b[^,.;]{0,45}\b(?:eyes?|shoulders?|eye(?:line| level)|shoulder(?: line| heights?))\b/i;
-  const posture=/\b(?:seated|sitting|kneeling|kneels?|crouching|crouches?|on (?:a |the )?(?:step|stool|chair)|foreground and background)\b/i;
-  if(visibleComparison.test(plan.scene)||posture.test(plan.scene))return '';
- }
- const rows=plan.characters.map(c=>({name:c.name,height:extract(c.identity)}));
- if(rows.some(r=>!r.height||r.height.cm===null)||Math.abs(rows[0].height.cm-rows[1].height.cm)<5)return '';
- rows.sort((a,b)=>b.height.cm-a.height.cm);
- if(crop==='upper')return format==='nai45'?'staggered shoulder heights':
-  rows[0].name+"'s shoulder line sits higher than "+rows[1].name+"'s within the current crop.";
- return format==='nai45'?'height difference':rows[0].name+' is taller than '+rows[1].name+'.';
-}
-module.exports={extract,pin,profileFor,requestedHeight,anchorPlan,registrationIdentity,relativeCue};
+module.exports={extract,pin,profileFor,requestedHeight,anchorPlan,registrationIdentity};

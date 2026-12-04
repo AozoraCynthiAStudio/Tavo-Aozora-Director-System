@@ -33,12 +33,19 @@ function savedReplyCatalog(catalog={}){
   qualityPolicy:clean(catalog.qualityPolicy).replace('来自所选剧情瞬间','符合所选正文瞬间；独立画面则符合本次画面要求及已确认的人物资料')
  };
 }
-function compileRuleLayers(request,catalog={}){
+function compileRuleLayers(request,catalog={}, {castLimit}={}){
  validateCatalog(catalog);
  const isCharacter=request.kind==='character_intro',isNai=request.config?.format!=='generic';
  const adultKeys=isCharacter?[]:ADULT_KEYS;
  const keys=['requestBoundary','sceneComposition',CLEAR_SUBJECT_KEY,'scaleDifference',...(isNai?['castComposition']:[]),...(request.storyInput?['narrativeBridge']:[]),'sceneSingle','identityContinuity','wardrobeState',...(isCharacter?['characterDesign']:[]),request.config?.imageService==='nai5'?'nai5Format':isNai?'nai45Format':'genericFormat','qualityPolicy',...adultKeys];
- return keys.map((key,i)=>({name:String(i+1).padStart(2,'0')+'-'+key,text:catalog[key],stage:key===ADULT_GATE_KEY?'gate':ADULT_DETAIL_KEYS.includes(key)?'conditional-detail':'core'}));
+ return keys.map((key,i)=>{
+  let text=catalog[key];
+  if(key==='castComposition'&&castLimit!=null){
+   if(castLimit===3&&request.config?.imageService!=='nai5')text+=' 一般选两位清晰主体。三人互动确实需要同时看见三位时，可以安排三位，保持角色词与场景简洁。';
+   text+=' 本帧最多 '+castLimit+' 位清晰主体。先选主体，Scene 人数标签与独立人物栏都只计算这些主体。其余参与者通过自然延伸到画外的必要局部交代动作；局部不得露出可辨认的脸或足以构成独立人物的身体，不单独建立人物栏或增加人数标签。';
+  }
+  return {name:String(i+1).padStart(2,'0')+'-'+key,text,stage:key===ADULT_GATE_KEY?'gate':ADULT_DETAIL_KEYS.includes(key)?'conditional-detail':'core'};
+ });
 }
 function buildAdultContext(catalog={},options={}){
  const kind=options.kind||'story_cg';

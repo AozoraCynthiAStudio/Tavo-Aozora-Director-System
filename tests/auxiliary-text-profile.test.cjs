@@ -42,6 +42,9 @@ test('design reference is included in the host turn and in the rendered actor pr
  try{
    f.setInput('她走进花园。');
    await f.app.queueNext({kind:'character_intro',targetName:'林',targetForm:'觉醒',referenceCharacter:'Sample Work · Sample Character'});
+   const draft=await f.tavo.input.get();
+   assert.match(draft,/觉醒 \| 参考对象：Sample Work · Sample Character \| 自动生成/);
+   assert.equal(core.cleanDirectorInput(draft),'她走进花园。');
    const event={generationId:'g1',chatId:1,source:'reply',text:await f.tavo.input.get()};
    await f.app.prepare(event);
    assert.match(event.text,/Sample Work · Sample Character/);

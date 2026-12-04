@@ -391,32 +391,57 @@ test('Reset restores built-in styles across services and preserves custom styles
   }finally{f.app.close();}
 });
 
-test('NAI 4.5 classic CG is the default and VTuber replaces the retired preset',async()=>{
+test('NAI 4.5 uses modern anime CG by default and keeps the requested order after upgrading',async()=>{
   const shipped=require('../src/assets/styles.json');
-  const id='nai45_vtuber_cg',previous='meekohopanes_ru_zhai';
-  const vtuber=shipped.find(style=>style.id===id);
+  const order=['nai45_modern_anime_cg','nai45_promo_illustration','mignon_allenes','nai45_eastern_cinematic_cg','meekohopanes_ru_zhai','nai45_fine_painted_cg','nai45_vtuber_cg','kittew'];
+  const retired=['nai45_modern_japanese_cg','nai45_vtuber_anime_cg','nai45_anime_illustration'];
+  const modern=shipped.find(style=>style.id===order[0]);
   const current=fixture([],[],shipped),upgraded=fixture([],[],shipped);
-  const oldDefault={...vtuber,id:'nai45_modern_japanese_cg',name:'现代动漫CG'};
-  const custom={...oldDefault,id:'custom-modern',positive:oldDefault.positive+', soft shadows'};
-  await upgraded.tavo.variable.set('aozora_director_v1.styles',[oldDefault,...shipped.filter(style=>style.id!==id).reverse(),custom],'global');
-  await upgraded.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:previous}},'chat');
+  const savedModern={...modern,positive:'newer prompt',negative:'newer negative, 0.8::shared limbs::',useNegative:false,cover:'data:image/jpeg;base64,AAA='};
+  const custom={...modern,id:'custom-modern',positive:'custom prompt'};
+  const oldStyles=[...shipped.filter(style=>style.id!=='nai45_fine_painted_cg').map(style=>style.id===modern.id?savedModern:style).reverse(),...retired.map(id=>({...modern,id})),custom];
+  await upgraded.tavo.variable.set('aozora_director_v1.styles',oldStyles,'global');
+  await upgraded.tavo.variable.set('aozora_director_v1.nai45ModernAnimeCgV2',true,'global');
+  await upgraded.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:retired[1]}},'chat');
   try{
     await current.app.load();
     await current.app.saveConfig({imageService:'nai45',format:'nai45'});
-    assert.equal(current.app.snapshot().config.styleId,'mignon_allenes');
+    assert.equal(current.app.snapshot().config.styleId,order[0]);
+    assert.deepEqual(current.app.availableStyles().map(style=>style.id),order);
     await upgraded.app.load();
-    assert.equal(upgraded.app.snapshot().config.styleId,previous);
-    assert.deepEqual(upgraded.app.availableStyles().slice(0,5).map(style=>style.id),shipped.slice(0,5).map(style=>style.id));
-    assert.ok(!upgraded.app.availableStyles().some(style=>style.id===oldDefault.id));
-    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===id),vtuber);
-    assert.equal(upgraded.app.availableStyles().find(style=>style.id===custom.id).positive,custom.positive);
-    await upgraded.app.deleteStyle(id);
+    assert.equal(upgraded.app.snapshot().config.styleId,order[0]);
+    assert.deepEqual(upgraded.app.availableStyles().map(style=>style.id),[...order,custom.id]);
+    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===modern.id),{...savedModern,negative:'newer negative, 0.8::shared limbs::, fused bodies, detached body parts'});
+    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===custom.id),custom);
+    const tuned={...modern,positive:'user-tuned prompt'};
+    await upgraded.app.saveStyles(upgraded.app.snapshot().styles.map(style=>style.id===modern.id?tuned:style));
+    await upgraded.app.saveConfig({styleId:modern.id});
     await upgraded.app.load();
-    assert.ok(!upgraded.app.availableStyles().some(style=>style.id===id));
-    await upgraded.app.restoreDefaultStyles();
-    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===id),vtuber);
-    assert.equal(upgraded.app.snapshot().config.styleId,previous);
+    assert.equal(upgraded.app.snapshot().config.styleId,modern.id);
+    assert.deepEqual(upgraded.app.availableStyles().find(style=>style.id===modern.id),tuned);
   }finally{current.app.close();upgraded.app.close();}
+});
+
+test('NAI 4.5 upgrade adds modern anime CG and patches the saved promo negative once',async()=>{
+  const shipped=require('../src/assets/styles.json');
+  const modern=shipped.find(style=>style.id==='nai45_modern_anime_cg');
+  const promo=shipped.find(style=>style.id==='nai45_promo_illustration');
+  const savedPromo={...promo,negative:'blank page, soft focus',useNegative:false};
+  const f=fixture([],[],shipped);
+  await f.tavo.variable.set('aozora_director_v1.styles',shipped.filter(style=>style.id!==modern.id).map(style=>style.id===promo.id?savedPromo:style),'global');
+  await f.tavo.variable.set('aozora_director_v1.nai45PromoIllustrationV1',true,'global');
+  await f.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:promo.id}},'chat');
+  try{
+    for(let load=0;load<2;load++){
+      await f.app.load();
+      assert.equal(f.app.snapshot().config.styleId,promo.id);
+      assert.deepEqual(f.app.availableStyles().filter(style=>style.id===modern.id),[modern]);
+      assert.deepEqual(f.app.availableStyles().find(style=>style.id===promo.id),{...savedPromo,negative:'blank page, soft focus, detached body parts'});
+    }
+    await f.app.deleteStyle(modern.id);
+    await f.app.load();
+    assert.ok(!f.app.availableStyles().some(style=>style.id===modern.id));
+  }finally{f.app.close();}
 });
 
 test('NAI 4.5 upgrade removes the photographic preset and falls back from it',async()=>{
@@ -432,7 +457,7 @@ test('NAI 4.5 upgrade removes the photographic preset and falls back from it',as
   await f.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleId:retired.id,styleIds:{nai45:retired.id}},'chat');
   try{
     await f.app.load();
-    assert.equal(f.app.snapshot().config.styleId,'mignon_allenes');
+    assert.equal(f.app.snapshot().config.styleId,'nai45_modern_anime_cg');
     const styles=f.app.snapshot().styles;
     assert.deepEqual(styles.map(style=>style.id),[...shipped,custom].map(style=>style.id));
     assert.deepEqual(styles.find(style=>style.id===custom.id),custom);

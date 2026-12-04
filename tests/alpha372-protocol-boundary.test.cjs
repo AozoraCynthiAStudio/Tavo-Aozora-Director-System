@@ -125,3 +125,48 @@ test('format instruction requires complete independent blocks and preserves the 
  assert.match(prompt,/不要只输出裸的/);
  assert.equal(Boundary.ownedTags('<ad-visual-other>text</ad-visual-other>','ad-visual').length,0);
 });
+
+test('makeup follows the saved story state and a single image override stays local',async()=>{
+ const actor={name:'Alice',form:'默认形态'};
+ const registrationDNA={schema:1,slots:{typeAge:'adult woman',eyes:'almond-shaped eyes with heavy dark eyeshadow',extra1:'red lipstick'}};
+ const profile={...actor,registrationDNA,identity:Core.DNA.snapshotIdentity(registrationDNA)};
+ const f=fixture([], [profile]);
+ await f.app.load();
+ await f.app.saveConfig({imageService:'nai45',format:'nai45'});
+ async function generate(mid,input,reply,frameMakeup,update){
+  f.setInput(input);
+  await f.app.queueNext({kind:'story_cg'});
+  const draft=await f.tavo.input.get();
+  const user={id:mid-1,index:mid-1,role:'user',content:draft};
+  f.messages.set(user.id,user);
+  const current={generationId:'makeup-'+mid,chatId:1,source:'reply',userMessageId:String(user.id),text:draft};
+  await f.app.prepare(current);
+  const block=['<ad-visual>','场景：medium close-up, waist-up framing, Alice looks in a mirror','正文依据：'+reply,'人物：Alice',...(frameMakeup?['本帧妆容：'+frameMakeup]:[]),'</ad-visual>'].join('\n');
+  const event={...current,text:block+'\n'+reply+(update===undefined?'':'\n<ad-physical-state>'+JSON.stringify({updates:[{kind:'makeup',character:actor,value:update}]})+'</ad-physical-state>')};
+  f.app.success(event);
+  f.messages.set(mid,{id:mid,index:mid,role:'assistant',content:event.text});
+  await f.app.onSaved({chatId:1,message:{id:mid,role:'assistant'}});
+  return current.text;
+ }
+ try{
+  await generate(2,'换成淡妆','她换成淡妆，抬头看向镜子。','light makeup, subtle eyeshadow','light makeup, subtle eyeshadow');
+  assert.match(f.compiled.at(-1).prompt,/light makeup, subtle eyeshadow/);
+  assert.doesNotMatch(f.compiled.at(-1).prompt,/heavy dark eyeshadow|red lipstick/);
+  assert.match(f.compiled.at(-1).prompt,/almond-shaped eyes/);
+  await f.app.load();
+  const next=await generate(4,'她继续照镜子','她往镜子前走了一步。');
+  assert.match(next,/本轮开场妆容[\s\S]*light makeup, subtle eyeshadow/);
+  assert.match(f.compiled.at(-1).prompt,/light makeup, subtle eyeshadow/);
+  await generate(6,'只在这幅图改妆','她转脸看向窗边。','blue eyeshadow');
+  assert.match(f.compiled.at(-1).prompt,/blue eyeshadow/);
+  await generate(8,'继续','她照着镜子整理头发。');
+  assert.match(f.compiled.at(-1).prompt,/light makeup, subtle eyeshadow/);
+  assert.doesNotMatch(f.compiled.at(-1).prompt,/blue eyeshadow|heavy dark eyeshadow|red lipstick/);
+  assert.match(f.app.snapshot().profiles[0].identity,/heavy dark eyeshadow/);
+  await generate(10,'恢复原妆','她恢复了原本的妆容。','heavy dark eyeshadow and red lipstick',null);
+  await generate(12,'继续','她转身离开镜子。');
+  assert.match(f.compiled.at(-1).prompt,/heavy dark eyeshadow/);
+  assert.match(f.compiled.at(-1).prompt,/red lipstick/);
+  assert.doesNotMatch(f.compiled.at(-1).prompt,/light makeup/);
+ }finally{f.app.close();}
+});
