@@ -175,6 +175,10 @@
     "nai5_signature_cg": "src/assets/style-cover-nai5-clear-cg-v183.jpg",
     "nai5_soft_gradient_anime": "src/assets/style-cover-nai5-soft-gradient-anime.jpg"
   },
+  "nai45JapaneseSemirealCover": {
+    "file": "src/assets/style-cover-nai45-japanese-semireal.jpg",
+    "origin": "User-provided Japanese semi-real CG sample, cropped as a square headshot"
+  },
   "marketplaceBranding": {
     "cover": {
       "file": "src/assets/marketplace/cover.png",

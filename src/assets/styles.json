@@ -1,5 +1,13 @@
 [
   {
+    "id": "nai45_japanese_semireal_cg",
+    "name": "日系半写实CG",
+    "positive": "game cg, 0.85::hyperrealistic face::, subtle nose, delicate mouth, defined pupils, 0.8::soft lineart::, colored lineart, soft shadows, 1.15::fabric texture detail::, 1.15::subsurface scattering::, 1.1::saturated colors::, artist:bm94199, 1.3::artist:ruanjia::, 1.3::artist:jiaopiupiu::, 0.9::artist:shal.e::, 0.8::artist:ru zhai::",
+    "negative": "2::artist collaboration::, white background, blank background, pure black background, empty dark background, washed out, overexposed, flat lighting, cluttered background, 1.5::heavy makeup::, eyeshadow, 1.2::thick eyeliner::, heavy blush, excessive blush, sharp nose, pointy nose, distorted facial features, asymmetrical eyes, 1.2::distorted mouth::, 1.2::malformed teeth::, shared facial features, duplicated traits, feature bleed, duplicated facial mark, hazy, foggy, soft focus, bloom, blurry, watermark, signature, username, text, bad anatomy, bad proportions, deformed, photorealistic male portrait, live-action actor face, feminine male face, girlish male face, female-looking boy, overly feminine boy, old male face, rugged realistic male face",
+    "useNegative": true,
+    "format": "nai45"
+  },
+  {
     "id": "nai45_modern_anime_cg",
     "name": "现代动漫 CG",
     "positive": "0.8::fuzichoco::, 0.75::casino_(casinoep)::, 0.9::ashima_(roro046)::, 0.85::modare::, 0.2::konya_karasue::,1.5::maccha (mochancc)::, 0.9::yd (orange maru)::, 2::ke-ta::, 0.8::mignon::, -4::artist collaboration::, year 2025, 1.1::realistic rendering, detailed textures, intricate details, game cg::",

@@ -203,7 +203,7 @@ function createApp(tavo,core,store,provider,assets,notify){
   const revision=(mid,t=store.token())=>revisions.get(messageKey(mid,t))||0;
   let config=core.settings(),styles=[],profiles=[],designResets=[],favorites=[],requests={},wardrobe=[];const auxiliaryMarker='[adirector-aux:'+core.id('guard')+']';let equipmentBundle={schema:2,events:[]},equipmentQueue=Promise.resolve(),physicalStateBundle=core.PhysicalState.emptyBundle(),physicalState=core.PhysicalState.emptyState(),physicalStateQueue=Promise.resolve();
   function availableStyles(format,mode){if(format===undefined){format=config.format;mode=config.imageService;}return styles.filter(s=>core.styleSupports(s,format,mode));}
-  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'nai45_modern_anime_cg':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
+  function preferredStyle(format){const rows=availableStyles(format),preferred=format==='nai45'?'nai45_japanese_semireal_cg':'generic_quality';return rows.find(s=>s.id===preferred)?.id||(format==='nai45'?rows[0]?.id:'')||'';}
   const styleSlot=value=>['nai5','seedream','gpt-image'].includes(value.imageService)?value.imageService:value.format;
   function reconcileStyles(next=config){
     const memories={...(next.styleIds||{})};
@@ -853,6 +853,14 @@ function createApp(tavo,core,store,provider,assets,notify){
         if(!styles.some(style=>style.id===finePainted.id))styles.push(structuredClone(finePainted));
         await store.set('styles',styles,'global',t);
         await store.set('nai45FinePaintedStyleV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      const japaneseSemireal=assets.styles.find(style=>style.id==='nai45_japanese_semireal_cg');
+      if(japaneseSemireal&&!await store.get('nai45JapaneseSemirealStyleV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        if(!styles.some(style=>style.id===japaneseSemireal.id))styles.unshift(structuredClone(japaneseSemireal));
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45JapaneseSemirealStyleV1',true,'global',t);
         await store.guard(t);if(sequence!==loadEpoch)return;
       }
       const order=new Map(assets.styles.filter(style=>style.format==='nai45').map((style,index)=>[style.id,index]));

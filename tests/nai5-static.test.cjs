@@ -391,15 +391,15 @@ test('Reset restores built-in styles across services and preserves custom styles
   }finally{f.app.close();}
 });
 
-test('NAI 4.5 uses modern anime CG by default and keeps the requested order after upgrading',async()=>{
+test('NAI 4.5 uses Japanese semi-real CG by default and keeps the requested order after upgrading',async()=>{
   const shipped=require('../src/assets/styles.json');
-  const order=['nai45_modern_anime_cg','nai45_promo_illustration','mignon_allenes','nai45_eastern_cinematic_cg','meekohopanes_ru_zhai','nai45_fine_painted_cg','nai45_vtuber_cg','kittew'];
+  const order=['nai45_japanese_semireal_cg','nai45_modern_anime_cg','nai45_promo_illustration','mignon_allenes','nai45_eastern_cinematic_cg','meekohopanes_ru_zhai','nai45_fine_painted_cg','nai45_vtuber_cg','kittew'];
   const retired=['nai45_modern_japanese_cg','nai45_vtuber_anime_cg','nai45_anime_illustration'];
-  const modern=shipped.find(style=>style.id===order[0]);
+  const modern=shipped.find(style=>style.id==='nai45_modern_anime_cg');
   const current=fixture([],[],shipped),upgraded=fixture([],[],shipped);
   const savedModern={...modern,positive:'newer prompt',negative:'newer negative, 0.8::shared limbs::',useNegative:false,cover:'data:image/jpeg;base64,AAA='};
   const custom={...modern,id:'custom-modern',positive:'custom prompt'};
-  const oldStyles=[...shipped.filter(style=>style.id!=='nai45_fine_painted_cg').map(style=>style.id===modern.id?savedModern:style).reverse(),...retired.map(id=>({...modern,id})),custom];
+  const oldStyles=[...shipped.filter(style=>![order[0],'nai45_fine_painted_cg'].includes(style.id)).map(style=>style.id===modern.id?savedModern:style).reverse(),...retired.map(id=>({...modern,id})),custom];
   await upgraded.tavo.variable.set('aozora_director_v1.styles',oldStyles,'global');
   await upgraded.tavo.variable.set('aozora_director_v1.nai45ModernAnimeCgV2',true,'global');
   await upgraded.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleIds:{nai45:retired[1]}},'chat');
@@ -457,7 +457,7 @@ test('NAI 4.5 upgrade removes the photographic preset and falls back from it',as
   await f.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleId:retired.id,styleIds:{nai45:retired.id}},'chat');
   try{
     await f.app.load();
-    assert.equal(f.app.snapshot().config.styleId,'nai45_modern_anime_cg');
+    assert.equal(f.app.snapshot().config.styleId,'nai45_japanese_semireal_cg');
     const styles=f.app.snapshot().styles;
     assert.deepEqual(styles.map(style=>style.id),[...shipped,custom].map(style=>style.id));
     assert.deepEqual(styles.find(style=>style.id===custom.id),custom);
