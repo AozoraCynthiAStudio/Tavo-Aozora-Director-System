@@ -697,7 +697,7 @@
     return Object.hasOwn(studioCoverCatalog,style?.id)?studioCoverCatalog[style.id]:'';
   }
   function studioStyleArtwork(style){
-    const cover=style.cover||studioBuiltinCover(style);if(cover)return '<img class="studio-preset-cover pp-style-art" src="'+esc(cover)+'" alt="">';
+    const cover=style.cover||studioBuiltinCover(style);if(cover)return '<img class="studio-preset-cover pp-style-art'+(!style.cover&&style.id==='mignon_allenes'?' classic-portrait':'')+'" src="'+esc(cover)+'" alt="">';
     return '<span aria-hidden="true">＋</span><small aria-hidden="true">上传封面</small>';
   }
   let styleSelectionRevision=0,styleSelectionQueue=Promise.resolve();

@@ -26,8 +26,8 @@
   {
     "id": "mignon_allenes",
     "name": "经典动漫游戏 CG",
-    "positive": "artist:cc lin,0.1::artist:kidmo::,0.1::artist:akkijin::,2::game cg::,official art",
-    "negative": "lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated",
+    "positive": "artist:bm94199, 1.25::artist:kotomaru (kotokoto kottan)::, 1.1::artist:shal.e::, 0.8::artist:jiaopiupiu::, 1.05::artist:akkijin::, 0.75::artist:ru zhai::, game cg, delicate linework, 1.3::detailed background, cinematic lighting::, realistic fabric textures, subsurface scattering, detailed skin, depth of field",
+    "negative": "2::artist collaboration::, lowres, jpeg artifacts, bad anatomy, bad proportions, bad hands, extra fingers, missing fingers, fused fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, waxy skin, plastic skin, flat lighting, overexposed, muddy shadows, text, logo, watermark, signature",
     "useNegative": true,
     "format": "nai45"
   },

@@ -21,9 +21,24 @@ async function savedApp(previous){
  await app.load();return {f,app};
 }
 
-test('alpha198 installs updated anime CG prompt in bundled default',()=>{
- assert.equal(anime.positive,'artist:cc lin,0.1::artist:kidmo::,0.1::artist:akkijin::,2::game cg::,official art');
- assert.equal(anime.negative,'lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated');
+test('2.6.6 updates the stock classic recipe only and persists it',async()=>{
+ const previous={...anime,positive:'artist:cc lin, 0.1::artist:kidmo::, 0.1::artist:akkijin::, 2::game cg::, official art',negative:'lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated',cover:'data:image/jpeg;base64,YWJj'};
+ for(const patch of [{},{positive:'custom'},{negative:'custom'},{useNegative:false}]){
+   const input={...previous,...patch};
+   const {app,f}=await savedApp(input);
+   const actual=(await f.tavo.variable.get('aozora_director_v1.styles','global')).find(x=>x.id===anime.id);
+   const expected=Object.keys(patch).length?input:anime;
+   assert.equal(actual.positive,expected.positive);
+   assert.equal(actual.negative,expected.negative);
+   assert.equal(actual.useNegative,expected.useNegative);
+   assert.equal(actual.cover,previous.cover);
+   app.close();
+ }
+});
+
+test('2.6.6 installs updated anime CG prompt in bundled default',()=>{
+ assert.equal(anime.positive,'artist:bm94199, 1.25::artist:kotomaru (kotokoto kottan)::, 1.1::artist:shal.e::, 0.8::artist:jiaopiupiu::, 1.05::artist:akkijin::, 0.75::artist:ru zhai::, game cg, delicate linework, 1.3::detailed background, cinematic lighting::, realistic fabric textures, subsurface scattering, detailed skin, depth of field');
+ assert.equal(anime.negative,'2::artist collaboration::, lowres, jpeg artifacts, bad anatomy, bad proportions, bad hands, extra fingers, missing fingers, fused fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, waxy skin, plastic skin, flat lighting, overexposed, muddy shadows, text, logo, watermark, signature');
  assert.equal(anime.useNegative,true);
  assert.equal(styles.find(x=>x.id==='meekohopanes_ru_zhai').positive.includes('artist:meekohopanes'),true);
 });

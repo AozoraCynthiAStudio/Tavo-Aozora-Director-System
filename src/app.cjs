@@ -569,6 +569,18 @@ function createApp(tavo,core,store,provider,assets,notify){
 
     const previousAnimePositives=new Set(['artist:atdan, 0.25::artist:ask (askzy)::, game cg, official art, soft lineart, novel illustration','artist:atdan, 0.25::artist:ask (askzy)::, 2::game cg::, official art', 'artist:atdan, 0.25::artist:ask (askzy)::, 2::game cg::, official art, soft cool lighting, cool color palette']);
     const animePreset=assets.styles.find(style=>style.id==='mignon_allenes');
+    // Upgrade the original 2.6.5 recipe once, retaining custom covers and user choices.
+    if(animePreset&&!await store.get('classicAnimeV266','global',false)){
+      await store.guard(t);if(sequence!==loadEpoch)return;
+      const classic=styles.find(style=>style.id===animePreset.id);
+      if(classic&&classic.positive==='artist:cc lin, 0.1::artist:kidmo::, 0.1::artist:akkijin::, 2::game cg::, official art'&&
+          classic.negative==='lowres, blurry, jpeg artifacts, text, watermark, logo, signature, bad anatomy, bad proportions, deformed body, bad hands, extra fingers, missing fingers, extra limbs, distorted face, asymmetrical eyes, cross-eyed, messy lineart, thick lineart, oversaturated'&&classic.useNegative!==false){
+        styles=styles.map(style=>style===classic?{...style,positive:animePreset.positive,negative:animePreset.negative}:style);
+        await store.set('styles',styles,'global',t);
+      }
+      await store.set('classicAnimeV266',true,'global',t);
+      await store.guard(t);if(sequence!==loadEpoch)return;
+    }
     if(animePreset&&styles.some(style=>style.id===animePreset.id&&previousAnimePositives.has(style.positive))){
       styles=styles.map(style=>style.id===animePreset.id&&previousAnimePositives.has(style.positive)?{...style,positive:animePreset.positive}:style);
       await store.set('styles',styles,'global',t);
