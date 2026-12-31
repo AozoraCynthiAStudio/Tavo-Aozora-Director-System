@@ -187,5 +187,6 @@
       "width": 1254,
       "height": 1254
     }
-  }
+  },
+  "nai45NaturalPaintedCover": {"file": "src/assets/style-cover-nai45-natural-painted.jpg", "origin": "User-provided natural painted CG sample; square portrait crop, no new generated image", "width": 302, "height": 302}
 }

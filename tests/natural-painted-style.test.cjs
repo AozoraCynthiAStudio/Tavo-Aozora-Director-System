@@ -1,0 +1,31 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),{fixture,turn,core}=require('./helpers/equipment-fixture.cjs');
+const shipped=require('../src/assets/styles.json'),fine=shipped.find(s=>s.id==='nai45_fine_painted_cg'),natural=shipped.find(s=>s.id==='nai45_natural_painted_cg');
+test('new NAI4.5 style is an independent variant of the unchanged fine-painted CG, with only the approved Nixeu weight changed',()=>{
+ assert(fine&&natural);assert.equal(shipped.indexOf(natural),shipped.indexOf(fine)+1);
+ assert.equal(natural.name,'自然厚涂 CG');assert.equal(fine.name,'细腻厚涂 CG');
+ assert.equal(natural.positive,fine.positive.replace('1.25::artist:nixeu::','0.74::artist:nixeu::'));
+ assert.equal(natural.negative,fine.negative);assert.match(natural.negative,/5::doll-like face, heavy makeup::/);assert.match(natural.negative,/1.25::long eyelashes, dense eyelashes::/);
+ assert.equal(natural.format,'nai45');assert.equal(natural.useNegative,true);assert.deepEqual(Object.keys(natural).sort(),Object.keys(fine).sort());
+});
+test('existing chats receive natural-painted once after upgrading, original customized preset and selection stay intact, and it can be used for a neutral new image',async t=>{
+ const f=fixture([],[],shipped);t.after(()=>f.app.close());
+ const original={...fine,positive:fine.positive+', custom shading'};const customized={...fine,id:'custom-painted',name:'My preset'};
+ const old=shipped.filter(s=>s.id!==natural.id).map(s=>s.id===fine.id?original:s);
+ await f.tavo.variable.set('aozora_director_v1.styles',[...old,customized],'global');
+ await f.tavo.variable.set('aozora_director_v1.config',{imageService:'nai45',format:'nai45',styleId:fine.id,styleIds:{nai45:fine.id}},'chat');
+ await f.app.load();
+ assert.equal(f.app.snapshot().config.styleId,fine.id);
+ const available=f.app.availableStyles(),at=available.findIndex(x=>x.id===fine.id);
+ assert.deepEqual(available[at],original);assert.deepEqual(available[at+1],natural);assert.deepEqual(available.find(x=>x.id===customized.id),customized);
+ await f.app.load();assert.equal(f.app.availableStyles().filter(x=>x.id===natural.id).length,1);
+ await f.app.saveConfig({styleId:natural.id,imageService:'nai45',format:'nai45'});
+ const equipment=core.Wardrobe.normalizeEquipment({});
+ await turn(f,{input:'画师走进画室。',body:'一位画师正在桌边整理陶瓶。',plan:{scene:'1girl, medium shot, artist arranges ceramics at a workshop table',description:'画师正在桌边整理陶瓶。',characters:[{name:'Artist',identity:'adult artist',equipment}]}});
+ const image=(await f.app.readRecord(2)).images[0];
+ assert.equal(image.style.id,natural.id);assert.match(image.prompt,/0\.74::artist:nixeu::/);assert.doesNotMatch(image.prompt,/1\.25::artist:nixeu::/);
+ assert.match(image.options.negativePrompt,/5::doll-like face, heavy makeup::/);
+ await f.app.deleteStyle(natural.id);await f.app.load();assert(!f.app.availableStyles().some(x=>x.id===natural.id));assert.deepEqual(f.app.availableStyles().find(x=>x.id===fine.id),original);
+ await f.app.restoreDefaultStyles();assert.deepEqual(f.app.availableStyles().find(x=>x.id===fine.id),fine);assert.deepEqual(f.app.availableStyles().find(x=>x.id===natural.id),natural);
+});

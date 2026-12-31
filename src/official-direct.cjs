@@ -5,11 +5,12 @@ const ENDPOINT='https://image.novelai.net/ai/generate-image';
 const DEFAULT_RELAY='';
 function requestError(message,code,statusCode){return Object.assign(Error(message),{code,...(statusCode?{statusCode}:{})});}
 async function imageHttpError(response,mode,key){
+  const fallback=response.clone?.();
   const data=await Promise.resolve().then(()=>response.json()).catch(()=>null);
   const error=data?.error;
   const field=Array.isArray(data?.detail)?data.detail[0]:null;
   const location=Array.isArray(field?.loc)?field.loc.filter(part=>typeof part==='string'||typeof part==='number').join('.'):'';
-  const message=error?.message??error?.detail??data?.message??field?.msg??data?.detail??error;
+  const message=error?.message??error?.detail??data?.message??field?.msg??data?.detail??error??(fallback?await fallback.text().catch(()=>''):'');
   const clean=(value,limit)=>typeof value==='string'?value
     .replaceAll(key,'[已隐藏]')
     .replace(/Bearer\s+[^\s,;"']+/gi,'Bearer [已隐藏]')
@@ -42,7 +43,7 @@ function applyNativeNaiCaptions(body,compiled){
  return true;
 }
 function requestBody(compiled,source,strength=Dynamic.DEFAULTS.strength,settings={}){const p=Dynamic.validate({...Dynamic.normalize(settings),strength});const original=pngDimensions(source),{width,height}=p.sizeMode==='custom'?p:original;if(width%64||height%64)throw Error('官方直连要求原图宽高为64的倍数');const prompt=compiled.prompt,negative=compiled.options.negativePrompt||'',seed=compiled.requestedSeed??Math.floor(Math.random()*4294967296);return {input:prompt,model:p.model,action:'img2img',parameters:{params_version:3,width,height,scale:p.scale,sampler:p.sampler,steps:p.steps,n_samples:1,seed,extra_noise_seed:seed===0?1:seed-1,strength,noise:p.noise,noise_schedule:p.noiseSchedule,image:encode(source),negative_prompt:negative,ucPreset:0,qualityToggle:false,cfg_rescale:0,sm:false,sm_dyn:false,dynamic_thresholding:false,legacy:false,legacy_v3_extend:false,add_original_image:false,deliberate_euler_ancestral_bug:true,prefer_brownian:false,color_correct:false,v4_prompt:{caption:{base_caption:prompt,char_captions:[]},use_coords:true,use_order:true,legacy_uc:false},v4_negative_prompt:{caption:{base_caption:negative,char_captions:[]},use_coords:false,use_order:false,legacy_uc:false}}};}
-async function generate(tavo,compiled,job,guard){
+async function generate(tavo,compiled,job,guard,onSubmitted=()=>{}){
   const mode=compiled.staticDirect&&!compiled.nai5EditConnection?'文生图':'图生图';await guard();
   const edit=compiled.nai5EditConnection;
   const connection=edit?(edit.endpoint===ENDPOINT?{provider:'official',apiKey:edit.key}:{provider:'thirdparty',thirdParty:{url:edit.endpoint,apiKey:edit.key}}):compiled.staticDirect?await tavo.variable.get(compiled.syntax==='nai5-pipe'?'aozora_nai5_static_v1':'aozora_direct_official_v1','global'):await tavo.variable.get('aozora_motion_connection_v1','global'),profile=connectionProfile(connection,compiled.directProvider);
@@ -58,18 +59,19 @@ async function generate(tavo,compiled,job,guard){
   const {image:naiImage,...naiSent}=body.nai||{};
   const {image:taskImage,...taskParameters}=body.payload?.parameters||{};
   const wireAudit={schema:'aozora-provider-wire-audit-v1',capturePoint:'immediately-before-fetch',method:'POST',endpoint:route.url,apiFormat:route.kind,contentType:'application/json',model:native.model,action:native.action,input:route.kind==='nai-task'?body.payload.input:body.input||body.prompt||'',v4Prompt:nativeCaptionApplied?native.parameters.v4_prompt:body.parameters?.v4_prompt||null,v4NegativePrompt:nativeCaptionApplied?native.parameters.v4_negative_prompt:body.parameters?.v4_negative_prompt||null,parameterFields:Object.keys(body.payload?.parameters||body.nai||parametersSent),imagePayloadIncluded:!!(image||naiImage||taskImage),imagePayloadBytes:(image||naiImage||taskImage)?.length??null,authorizationHeaderPresent:true,authorizationValue:'REDACTED',body:{...body,...(body.payload?{payload:{...body.payload,parameters:taskParameters}}:{}),...(body.parameters?{parameters:parametersSent}:{}),...(body.nai?{nai:naiSent}:{})}};
-  const audit={method:route.kind==='openai'?'openai-compatible-direct':profile.provider==='official'?'novelai-direct':'novelai-compatible-direct',apiFormat:route.kind,captionTransport:nativeCaptionApplied?(compiled.syntax==='nai5-pipe'?'nai5-native-captions':'nai45-native-captions'):'legacy-unchanged',endpoint:route.url,model:native.model,action:native.action,referenceImages:source?[pointer]:[],sourceWidth:source?pngDimensions(source).width:null,sourceHeight:source?pngDimensions(source).height:null,extraBody:Object.fromEntries(['width','height','seed','extra_noise_seed','strength','noise','noise_schedule','scale','steps','sampler'].filter(k=>native.parameters[k]!==undefined).map(k=>[k,native.parameters[k]])),wireAudit,submittedAt:Date.now(),providerExecutionConfirmed:false};
+  const audit={method:route.kind==='openai'?'openai-compatible-direct':profile.provider==='official'?'novelai-direct':'novelai-compatible-direct',apiFormat:route.kind,captionTransport:nativeCaptionApplied?(compiled.syntax==='nai5-pipe'?'nai5-native-captions':'nai45-native-captions'):'legacy-unchanged',endpoint:route.url,model:native.model,action:native.action,referenceImages:source?[pointer]:[],sourceWidth:source?pngDimensions(source).width:null,sourceHeight:source?pngDimensions(source).height:null,extraBody:Object.fromEntries(['width','height','seed','extra_noise_seed','strength','noise','noise_schedule','scale','steps','sampler'].filter(k=>native.parameters[k]!==undefined).map(k=>[k,native.parameters[k]])),wireAudit,submittedAt:null,providerExecutionConfirmed:false};
+  let imageStage='http-submit';
   try{
     let response;
     const headers={Authorization:'Bearer '+key,'Content-Type':'application/json',Accept:route.kind==='native'?'application/zip':'application/json',...(profile.provider==='thirdparty'?{'Idempotency-Key':'aozora-'+job.id}:{})};
     const signal=route.kind==='nai-task'?AbortSignal.timeout(600000):undefined;
-    try{response=await fetch(route.url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error'});}
-    catch(error){if(error.name==='AbortError')throw error;throw requestError(mode+'图片请求连接失败','IMAGE_NETWORK_FAILED');}
+    try{audit.submittedAt=Date.now();onSubmitted();response=await fetch(route.url,{method:'POST',headers,body:JSON.stringify(body),signal,redirect:'error'});}
+    catch(error){if(error.name==='AbortError')throw error;const failed=requestError(mode+'图片请求连接失败','IMAGE_NETWORK_FAILED');failed.details=String(error?.message||error).replaceAll(key,'[已隐藏]');throw failed;}
     audit.taskId=response.headers?.get('X-NovelAI-Task-Id')||null;
     const type=response.headers?.get('Content-Type')||'';
     audit.response={status:response.status,contentType:type};
     if(!response.ok)throw await imageHttpError(response,mode,key);
-    key='';
+    key='';imageStage='response';
     let png,returnedSeed=null;
     try{
       if(route.kind==='nai-task'){
@@ -86,13 +88,13 @@ async function generate(tavo,compiled,job,guard){
       invalid.details=String(error?.message||error);throw invalid;
     }
     await guard();
-    let saved;
+    imageStage='save';let saved;
     try{saved=await tavo.file.save(job.filename||'ad_image_'+job.id+'.png',encode(png),{scope:job.filename?'global':'chat',encoding:'base64'});}
     catch(error){const failure=requestError('图片已返回但保存失败','IMAGE_STORAGE_FAILED');failure.details=String(error?.message||error);throw failure;}
     await guard();
     if(!saved)throw requestError('图片已返回但保存未确认，请先查看记录','IMAGE_STORAGE_FAILED');
     return {path:saved,...(returnedSeed!==null?{seed:returnedSeed}:{}),directAudit:audit};
-  }finally{key='';}
+  }catch(error){if(audit.submittedAt){error.directAudit=audit;error.imageStage=imageStage;}throw error;}finally{key='';}
 }
 async function pollNaiTask(url,response,authorization,guard,audit,signal){
   let task=await response.json();

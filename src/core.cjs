@@ -13,9 +13,9 @@ const RuleCompiler=typeof require==='function'?require('./director-rules.cjs'):D
 // Pure protocol / composition. No host, DOM, storage or provider requests.
 const Budget=typeof require==='function'?require('./prompt-budget.cjs'):DirectorBudget;
 const DNA=typeof require==='function'?require('./identity-dna.cjs'):DirectorDNA;
-const VERSION = '2.6.6';
+const VERSION = '2.7.0';
 const NAI_GROUP_DETAIL_THRESHOLD = 2;
-const NAI45_MAX_CLEAR_SUBJECTS = 3;
+const NAI45_DEFAULT_CLEAR_SUBJECTS = 2;
 const DEFAULTS = {format:'nai45',shot:'near',ratio:'api',styleId:'',seedFixed:false,seedValue:'',autoGenerate:true,autoExpand:false};
 const clean = x => String(x ?? '').trim();
 function id(prefix='run'){return prefix+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);}
@@ -300,16 +300,22 @@ function requestedCastIn(value,{cameraOnly=false}={}){
 }
 function castConstraint(request,cfg=settings(request.config)){
  if(cfg.format!=='nai45')return null;
- const maximum=cfg.imageService==='nai5'?null:request.castBudgetRepair?2:NAI45_MAX_CLEAR_SUBJECTS;
+ const maximum=cfg.imageService==='nai5'?null:NAI45_DEFAULT_CLEAR_SUBJECTS;
  const explicit=requestedCastIn(request.request)||requestedCastIn(request.storyInput,{cameraOnly:true});
  if(!explicit)return maximum===null?null:{limit:maximum,target:null};
- const limit=maximum===null?explicit.count:Math.min(explicit.count,maximum);
+ const limit=maximum===null||!explicit.limitOnly?explicit.count:Math.min(explicit.count,maximum);
  return {limit,target:explicit.limitOnly?null:limit};
+}
+// The automatic default may be re-framed. Explicitly requested counts are
+// never silently lowered, and NAI5/generic have their existing policy.
+function canAutoReframeCast(request){
+ const cfg=settings(request.config),cast=castConstraint(request,cfg);
+ return cfg.format==='nai45'&&cfg.imageService!=='nai5'&&cast?.target===null&&cast.limit===NAI45_DEFAULT_CLEAR_SUBJECTS;
 }
 function validateCastLimit(plan,request={},sourcePlan){
  const cfg=settings(request.config),cast=castConstraint(request,cfg);
  if(!cast)return {applied:false};
- const inherited=cfg.imageService==='nai5'&&sourcePlan?Math.max(sourcePlan.characters.length,naiClearSubjectTagCount(sourcePlan.scene)||0):0;
+ const inherited=sourcePlan?Math.max(sourcePlan.characters.length,naiClearSubjectTagCount(sourcePlan.scene)||0):0;
  const allowedLimit=Math.max(cast.limit,inherited);
  const count=plan.characters.length,tagCount=naiClearSubjectTagCount(plan.scene),visible=Math.max(count,tagCount||0);
  return {applied:true,allowedLimit,characterCount:count,sceneTagCount:tagCount,overPreference:visible>allowedLimit,requestedCountUnconfirmed:!sourcePlan&&cast.target>1&&visible<cast.target};
@@ -833,13 +839,7 @@ Core.renderVisual=renderVisual;
 Core.hideBrokenVisual=hideBrokenVisual;
 Core.readDirectorOutput=readDirectorOutput;
 Core.validateDirectorPlan=validateDirectorPlan;
-Core.validateThreePersonBudget=(plan,compiled,config)=>{
- const cfg=settings(config);
- if(cfg.format!=='nai45'||cfg.imageService==='nai5')return;
- if(Math.max(plan.characters.length,naiClearSubjectTagCount(plan.scene)||0)<3)return;
- const budget=Budget.risk(compiled.prompt);
- if(budget.estimate>512)throw Object.assign(Error('三位清晰主体的正面词粗估 '+budget.estimate+' token，超过 512。'),{code:'DIRECTOR_CAST_BUDGET'});
-};
+Core.canAutoReframeCast=canAutoReframeCast;
 Core.readFailure=text=>{const source=ProtocolBoundary.ownedComments(String(text),'ad-director').filter(m=>m.text.startsWith('<!--ad-director-error:')).map(m=>m.text).join('\n'),matches=[...source.matchAll(/<!--ad-director-error:([^]*?)-->/g)],m=matches.at(-1);if(!m)return null;try{const data=JSON.parse(decodeURIComponent(m[1]));if(!/^[a-zA-Z0-9_-]+$/.test(data.requestId))return null;return {...data,error:true};}catch{return /^[a-zA-Z0-9_-]+$/.test(m[1])?{requestId:m[1],error:true}:null;}};
 Core.readInputMarker=readInputMarker;
 Core.thumbnailName=pointer=>{const name=String(pointer||'').match(/^files\/(?:chat|global)\/([A-Za-z0-9_.-]+)$/)?.[1];if(!name)throw Error('缩略图来源路径无效');return 'ad_thumb192_v1_'+name+'.webp';};

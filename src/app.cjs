@@ -867,12 +867,34 @@ function createApp(tavo,core,store,provider,assets,notify){
         await store.set('nai45FinePaintedStyleV1',true,'global',t);
         await store.guard(t);if(sequence!==loadEpoch)return;
       }
+      const naturalPainted=assets.styles.find(style=>style.id==='nai45_natural_painted_cg');
+      if(naturalPainted&&!await store.get('nai45NaturalPaintedStyleV1','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        if(!styles.some(style=>style.id===naturalPainted.id))styles.push(structuredClone(naturalPainted));
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45NaturalPaintedStyleV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
       const japaneseSemireal=assets.styles.find(style=>style.id==='nai45_japanese_semireal_cg');
       if(japaneseSemireal&&!await store.get('nai45JapaneseSemirealStyleV1','global',false)){
         await store.guard(t);if(sequence!==loadEpoch)return;
         if(!styles.some(style=>style.id===japaneseSemireal.id))styles.unshift(structuredClone(japaneseSemireal));
         await store.set('styles',styles,'global',t);
         await store.set('nai45JapaneseSemirealStyleV1',true,'global',t);
+        await store.guard(t);if(sequence!==loadEpoch)return;
+      }
+      if(japaneseSemireal&&!await store.get('nai45JapaneseSemirealFaceV2','global',false)){
+        await store.guard(t);if(sequence!==loadEpoch)return;
+        const previousPositive="game cg, 0.85::hyperrealistic face::, subtle nose, delicate mouth, defined pupils, 0.8::soft lineart::, colored lineart, soft shadows, 1.15::fabric texture detail::, 1.15::subsurface scattering::, 1.1::saturated colors::, artist:bm94199, 1.3::artist:ruanjia::, 1.3::artist:jiaopiupiu::, 0.9::artist:shal.e::, 0.8::artist:ru zhai::";
+        const previousNegative="2::artist collaboration::, white background, blank background, pure black background, empty dark background, washed out, overexposed, flat lighting, cluttered background, 1.5::heavy makeup::, eyeshadow, 1.2::thick eyeliner::, heavy blush, excessive blush, sharp nose, pointy nose, distorted facial features, asymmetrical eyes, 1.2::distorted mouth::, 1.2::malformed teeth::, shared facial features, duplicated traits, feature bleed, duplicated facial mark, hazy, foggy, soft focus, bloom, blurry, watermark, signature, username, text, bad anatomy, bad proportions, deformed, photorealistic male portrait, live-action actor face, feminine male face, girlish male face, female-looking boy, overly feminine boy, old male face, rugged realistic male face";
+        styles=styles.map(style=>{
+          if(style.id!==japaneseSemireal.id)return style;
+          if(canonicalStylePrompt(style.positive)!==canonicalStylePrompt(previousPositive)
+            ||canonicalStylePrompt(style.negative)!==canonicalStylePrompt(previousNegative))return style;
+          return {...style,positive:japaneseSemireal.positive,negative:japaneseSemireal.negative};
+        });
+        await store.set('styles',styles,'global',t);
+        await store.set('nai45JapaneseSemirealFaceV2',true,'global',t);
         await store.guard(t);if(sequence!==loadEpoch)return;
       }
       const order=new Map(assets.styles.filter(style=>style.format==='nai45').map((style,index)=>[style.id,index]));
@@ -1324,32 +1346,34 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     }
   }
 
-  async function directSavedVisual(request,prose,t){
+  const castReframeInstruction='上次自动选景超过两位清晰主体。这次先根据已保存正文找到本幕最重要的互动与动作焦点，再选直接参与该互动、对画面最重要的最多两位角色作为清晰主体。不能随意从人物列表截取前两位；其他剧情参与者可以在画外或以必要局部交代，不增加独立人物栏或清晰主体人数。Scene 的人数标签也必须与实际入镜主体一致。保留剧情关系与动作，不改写正文，只重选镜头。';
+  async function directSavedVisual(request,prose,t,{castReframe=false,verifySource}={}){
     const enabled=profiles.filter(profile=>profile.enabled!==false);
     const instruction=core.buildInstruction(request,assets.rules,enabled,{visualOnly:true});
-    const prompt=[instruction,
-      request.newScene?'画面要求为空时，从这条回复另选一幕；有要求时按要求选景。':'',
-      request.newScene&&request.previousScene?'原图定格（用于避免重复取景）：'+JSON.stringify(request.previousScene):'',
-      request.castBudgetRepair?'原方案的三人提示词超出预算。保持正文中的互动与玩家指定的镜头，只重写画面方案，最多两位清晰主体，其余保留必要局部。':'',
-      '当前回复：'+prose
-    ].filter(Boolean).join('\n\n');
-    const raw=await ownedText(prompt,{context:false});
-    await store.guard(t);
-    const text=Motion.responseText(raw),parsed=core.readDirectorOutput(text,request,enabled);
-    if(!parsed.plan){
-      if(Motion.isRefusal(text))throw Object.assign(Error('文本模型拒绝生成新画面方案，未提交生图。'),{code:'TEXT_MODEL_REFUSED'});
-      throw Error('未生成可用的画面方案：文本模型未返回完整的场景和人物数据，未提交生图。');
-    }
-    const resolved=resolveEquipmentVisual(parsed,request);
-    const count=Math.max(resolved.plan.characters.length,core.validateCastLimit(resolved.plan,request).sceneTagCount||0);
-    if(count===3&&request.config?.format==='nai45'&&request.config.imageService!=='nai5'){
-      try{core.validateThreePersonBudget(resolved.plan,core.compose(resolved.plan,request.style,request.config),request.config);}
-      catch(error){
-        if(error.code!=='DIRECTOR_CAST_BUDGET'||request.castBudgetRepair)throw error;
-        return directSavedVisual({...request,castBudgetRepair:true},prose,t);
+    async function direct(reframe){
+      const prompt=[instruction,
+        request.newScene?'画面要求为空时，从这条回复另选一幕；有要求时按要求选景。':'',
+        request.newScene&&request.previousScene?'原图定格（用于避免重复取景）：'+JSON.stringify(request.previousScene):'',
+        reframe?castReframeInstruction:'',
+        '当前回复：'+prose
+      ].filter(Boolean).join('\n\n');
+      const raw=await ownedText(prompt,{context:false});
+      await store.guard(t);
+      if(verifySource&&!await verifySource())throw Error('原始正文已变化，已取消重新选景。');
+      const text=Motion.responseText(raw),parsed=core.readDirectorOutput(text,request,enabled);
+      if(!parsed.plan){
+        if(Motion.isRefusal(text))throw Object.assign(Error('文本模型拒绝生成新画面方案，未提交生图。'),{code:'TEXT_MODEL_REFUSED'});
+        throw Error('未生成可用的画面方案：文本模型未返回完整的场景和人物数据，未提交生图。');
       }
+      const resolved=resolveEquipmentVisual(parsed,request);
+      return {...resolved,directorInstruction:prompt,directorOutputAudit:auditDirectorOutput(text,prompt,resolved.plan,core)};
     }
-    return {...resolved,directorInstruction:prompt,directorOutputAudit:auditDirectorOutput(text,prompt,resolved.plan,core)};
+    try{return await direct(castReframe);}
+    catch(error){
+      if(castReframe||error.code!=='DIRECTOR_CAST_LIMIT'||!core.canAutoReframeCast(request))throw error;
+      if(verifySource&&!await verifySource())throw Error('原始正文已变化，已取消重新选景。');
+      return await direct(true);
+    }
   }
   // Host save notifications can arrive before the message can be read. Keep
   // checking the same request marker until it is stored or the chat closes.
@@ -1540,46 +1564,75 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     const verifySource=async()=>{
       const current=await getMessage(summary.id);await store.guard(t);
       const text=current?.content||current?.text||'',binding=core.readSaved(text)||core.readFailure(text);
-      return !!current&&sourceRevision===revision(summary.id,t)&&currentBodyHash===core.fingerprint(core.storyText(text))&&binding?.requestId===request.id;
+      return !!current&&sourceRevision===revision(summary.id,t)&&currentBodyHash===core.fingerprint(core.storyText(text))&&binding?.requestId===request.id&&(!binding.generationId||String(binding.generationId)===String(request.generationId));
     };
     let plan=saved.plan||request.plan,visualRecovery=null;
     let failure=request.visualError||saved.reason||'导演未返回可用的画面方案';
     let failureCode=request.visualErrorCode||saved.code;
-    if(plan&&!saved.error&&request.config?.format==='nai45'&&request.config.imageService!=='nai5'){
-      const count=Math.max(plan.characters.length,core.validateCastLimit(plan,request).sceneTagCount||0);
-      if(count===3){
-        try{core.validateThreePersonBudget(plan,core.compose(plan,request.style,request.config),request.config);}
-        catch(error){
-          if(error.code!=='DIRECTOR_CAST_BUDGET')throw error;
-          failure=error.message;failureCode=error.code;
+    // Recover only the NAI 4.5 automatic two-subject limit. The independent
+    // saved prose is immutable. A persisted attempt marker also avoids
+    // requesting another text result after a reload or duplicate event.
+    let recoveredMarker=false;
+    if(saved.error&&failureCode==='DIRECTOR_CAST_LIMIT'&&core.canAutoReframeCast(request)){
+      plan=null;
+      if(!await verifySource())return;
+      const prior=request.castReframe;
+      try{
+        if(typeof tavo.message.update!=='function')throw Error('宿主不支持保存修正后的方案');
+        if(prior?.bodyHash===currentBodyHash&&prior.status==='prepared'&&request.plan){
+          plan=request.plan;core.validateDirectorPlan(plan,request);
+          visualRecovery={method:'director-cast-reframe',reason:failure};
+        }else{
+          if(prior)throw Error(prior.error||'自动重新选景已尝试，未重复请求');
+          request.castReframe={bodyHash:currentBodyHash,status:'attempted',startedAt:Date.now()};
+          await store.set('requests',requests,'chat',t);await store.guard(t);
           if(!await verifySource())return;
-          try{
-            const recovered=await directSavedVisual({...request,castBudgetRepair:true},core.storyText(message.content||message.text||''),t);
-            if(!await verifySource())return;
-            plan=recovered.plan;
-            request.initialDirectorInstruction=request.directorInstruction;
-            request.directorInstruction=recovered.directorInstruction;
-            request.directorOutputAudit=recovered.directorOutputAudit;
-            request.identityAudit=recovered.identityAudit;
-            request.wardrobeAudit=recovered.audit;
-            visualRecovery={method:'director',reason:failure};
-          }catch(error){
-            if(!await verifySource())return;
-            failure+=' 重写失败：'+error.message;
-            plan=null;
-          }
+          activity('preparing',{generationId:request.generationId,requestId:request.id,messageId:String(summary.id)});
+          const recovered=await directSavedVisual(request,core.storyText(message.content||message.text||''),t,{castReframe:true,verifySource});
+          if(!await verifySource())return;
+          plan=recovered.plan;
+          request.initialDirectorInstruction=request.directorInstruction;
+          request.directorInstruction=recovered.directorInstruction;
+          request.directorOutputAudit=recovered.directorOutputAudit;
+          request.identityAudit=recovered.identityAudit;request.wardrobeAudit=recovered.audit;
+          request.plan=plan;request.castReframe.status='prepared';
+          await store.set('requests',requests,'chat',t);await store.guard(t);
+          visualRecovery={method:'director-cast-reframe',reason:failure};
         }
+        // Store our successful visual plan before replacing its own failure
+        // comment. Preserve the exact saved prose and every unrelated marker.
+        const current=await getMessage(summary.id);await store.guard(t);
+        if(!await verifySource())return;
+        const original=current.content||current.text||'';
+        const markers=ProtocolBoundary.ownedComments(original,'ad-director').filter(span=>span.text.startsWith('<!--ad-director-error:')&&core.readFailure(span.text)?.requestId===request.id);
+        if(markers.length!==1)throw Error('未能确认本轮画面失败标记');
+        const span=markers[0],content=original.slice(0,span.start)+core.readableBlock(request,plan)+original.slice(span.end);
+        if(core.storyText(content)!==core.storyText(original))throw Error('原始正文会发生变化，未保存修正方案');
+        const proofBefore=await getMessage(summary.id);await store.guard(t);
+        if(revision(summary.id,t)!==sourceRevision||(proofBefore?.content||proofBefore?.text||'')!==original)return;
+        await tavo.message.update({id:Number(summary.id)||summary.id,content});await store.guard(t);
+        const proof=await getMessage(summary.id);await store.guard(t);
+        if(!await verifySource())return;
+        if((proof?.content||proof?.text||'')!==content||core.readSaved(content)?.requestId!==request.id)throw Error('修正方案未获宿主保存确认');
+        message=proof;recoveredMarker=true;
+        trace('visual.cast-reframe',{requestId:request.id,messageId:String(summary.id),method:'director',count:plan.characters.length});
+      }catch(error){
+        if(!await verifySource())return;
+        failure+=' 自动重新选景未完成：'+error.message;
+        request.castReframe={...(request.castReframe||{}),bodyHash:currentBodyHash,status:'failed',error:error.message};
+        request.plan=null;plan=null;
+        await store.set('requests',requests,'chat',t);await store.guard(t);
       }
     }
-    if(saved.error||!plan){
+    if((saved.error&&!recoveredMarker)||!plan){
       const reason=failure;
-      const message=['DIRECTOR_CAST_LIMIT','DIRECTOR_CAST_BUDGET'].includes(failureCode)
+      const message=failureCode==='DIRECTOR_CAST_LIMIT'
         ?reason+'可点「＋」重新选景，让其余参与者只局部入镜。'
         :'本轮画面方案不完整。可点击「＋」补图，或重新生成本轮对话。';
       const failed=await store.mutateRecord(summary.id,async record=>{
         if(record.requestId===request.id&&(record.plan||terminalDirectorError(record.errorCode)))return;
         if(!await verifySource())return;
-        return {...record,chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,generationId:request.generationId,kind:request.kind,storyInput:request.storyInput||'',request:request.request||'',config:request.config,style:request.style,plan:null,bodyHash:currentBodyHash,status:'failed',generationPhase:'failed',error:message,errorCode:'DIRECTOR_PLAN_MISSING',errorSource:'director-output',errorDetail:reason,updatedAt:Date.now()};
+        return {...record,jobId:null,imageAttempt:null,budgetAudit:null,timings:{requestCreatedAt:request.createdAt},errorStatus:null,warning:'',chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,generationId:request.generationId,kind:request.kind,storyInput:request.storyInput||'',request:request.request||'',config:request.config,style:request.style,plan:null,bodyHash:currentBodyHash,status:'failed',generationPhase:'failed',error:message,errorCode:'DIRECTOR_PLAN_MISSING',errorSource:'director-output',errorDetail:reason,updatedAt:Date.now()};
       },t);
       finishReadyMonitor(request.id);
       tracker.drop('text:'+request.generationId);
@@ -1598,7 +1651,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
     const record=await store.mutateRecord(summary.id,async rec=>{
       if((rec.plan&&rec.requestId===request.id)||!await verifySource())return;
       committed=true;
-       return {...rec,chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,userMessageId:request.userMessageId||'',kind:request.kind,generationId:request.generationId,storyInput:request.storyInput||'',request:request.request||'',uploadedReference:request.uploadedReference||null,plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,directorOutputAudit:request.directorOutputAudit||auditDirectorOutput(message.content||message.text||'',request.directorInstruction||'',plan,core),renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:request.identityAudit||[],wardrobeBefore:request.wardrobe||[],wardrobeAudit:request.wardrobeAudit||[],wardrobeWarning:request.wardrobeWarning||'',physicalState:request.physicalStateAfter||request.physicalState||core.PhysicalState.emptyState(),timings:{requestCreatedAt:request.createdAt,preparedAt:request.preparedAt,textCompletedAt:request.textCompletedAt,eventReceivedAt,messageReadMs:Date.now()-messageReadStartedAt,queuedAt:Date.now()},bodyHash:core.fingerprint(core.storyText(message.content||message.text||'')),visualRecovery,status:autoGenerate?'queued':'ready',error:'',errorCode:'',errorSource:'',errorDetail:'',updatedAt:Date.now()};
+       return {...rec,jobId:null,imageAttempt:null,budgetAudit:null,errorStatus:null,warning:'',chatId:t.chatId,messageId:String(summary.id),requestId:request.id,taskId:request.taskId||request.id,userMessageId:request.userMessageId||'',kind:request.kind,generationId:request.generationId,storyInput:request.storyInput||'',request:request.request||'',uploadedReference:request.uploadedReference||null,plan,config:request.config,style:request.style,directorInstruction:request.directorInstruction||null,directorOutputAudit:request.directorOutputAudit||auditDirectorOutput(message.content||message.text||'',request.directorInstruction||'',plan,core),renderIntent:{authority:'director-plan',sources:{pictureRequest:request.request||'',storyInput:request.storyInput||'',shotPreference:request.config.shot}},identityAudit:request.identityAudit||[],wardrobeBefore:request.wardrobe||[],wardrobeAudit:request.wardrobeAudit||[],wardrobeWarning:request.wardrobeWarning||'',physicalState:request.physicalStateAfter||request.physicalState||core.PhysicalState.emptyState(),timings:{requestCreatedAt:request.createdAt,preparedAt:request.preparedAt,textCompletedAt:request.textCompletedAt,eventReceivedAt,messageReadMs:Date.now()-messageReadStartedAt,queuedAt:Date.now()},bodyHash:core.fingerprint(core.storyText(message.content||message.text||'')),visualRecovery,status:autoGenerate?'queued':'ready',error:'',errorCode:'',errorSource:'',errorDetail:'',updatedAt:Date.now()};
     },t);
     if(!committed){
       if(record.plan&&record.requestId===request.id)return record;
@@ -1620,7 +1673,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
   }
   async function generate(mid,reroll=false,sourceImageId=null,overridePlan=null,mode='append',extra=null){
     const key=String(mid),jobKey=store.token().chatId+':'+key,sourceRevision=revision(mid);trace('image.generate.requested',{chatId:store.token().chatId,messageId:key,reroll:!!reroll,sourceImageId:sourceImageId||'',mode,hasOverridePlan:!!overridePlan,supplement:!!extra?.supplement,tuning:!!extra?.tuning,revision:sourceRevision,existingJob:jobs.has(jobKey)});if(jobs.has(jobKey)&&jobs.get(jobKey).revision===sourceRevision){trace('image.generate.deduplicated',{chatId:store.token().chatId,messageId:key,existingJobId:jobs.get(jobKey).jobId||''});return jobs.get(jobKey);}
-    const submissionToken=store.token();let providerPhase=false;
+    const submissionToken=store.token(),attemptJobId=core.id('image'),attemptStartedAt=Date.now();let providerPhase=false;
     const task=(async()=>{
       const t=submissionToken;await store.guard(t);let record=await store.readRecord(key);trace('image.generate.source-record',{chatId:t.chatId,messageId:key,requestId:record?.requestId||'',generationId:record?.generationId||'',recordStatus:record?.status||'missing',hasPlan:!!record?.plan,imageCount:record?.images?.length||0,currentImageId:record?.currentImageId||'',sourceImageId:sourceImageId||'',revision:sourceRevision});if(!record?.plan&&!overridePlan){const imageSource=record?.images?.find(x=>x.id===sourceImageId&&x.plan);if(imageSource){trace('image.generate.restore-plan-from-image',{chatId:t.chatId,messageId:key,sourceImageId,sourceKind:imageSource.kind||''});record=await store.mutateRecord(key,r=>({...r,plan:core.normalizedPlan(imageSource.plan),kind:r.kind||imageSource.kind||'story_cg',config:r.config||imageSource.config,style:r.style||imageSource.style}),t);}else{trace('image.generate.recover-plan',{chatId:t.chatId,messageId:key});record=await recoverPlan(key,t);}}
       const msg=await getMessage(key);await store.guard(t);
@@ -1630,7 +1683,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
       if(record.bodyHash!==sourceBodyHash||(extra?.bodyHash&&extra.bodyHash!==sourceBodyHash)){trace('image.generate.body-hash-mismatch',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',recordBodyHash:record.bodyHash,sourceBodyHash,revision:sourceRevision});throw Error('正文已改变，未将旧画面提交到新版本');}
       if(!reroll&&record.status!=='queued')return record;
       const ensureTarget=async()=>{await store.guard(t);const current=await getMessage(key);if(sourceRevision!==revision(key,t)||!current||record.bodyHash!==core.fingerprint(core.storyText(current.content||current.text||'')))throw Error('来源消息已删除、回溯或修改，旧任务结果不再绑定');};
-      const job={id:core.id('image'),messageId:key,chatId:t.chatId};
+      const job={id:attemptJobId,messageId:key,chatId:t.chatId};
       job.filename='ad_image_c'+t.chatId+'_'+job.id+'.png';trace('image.generate.job-created',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,sourceImageId:sourceImageId||'',mode,revision:sourceRevision});
       const source=record.images.find(x=>x.id===sourceImageId)||record;
       const motionReplay=mode==='motion-replay',newMotion=mode==='motion',tuning=extra?.tuning===true;
@@ -1729,9 +1782,9 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         }
         trace('image.compile.scene-translation',{chatId:t.chatId,messageId:key,jobId:job.id,status:sceneTranslation.status});
       }
-      let compiled;try{if(cfg.format==='nai45'&&cfg.imageService!=='nai5'&&!newMotion&&!motionReplay)core.validateDirectorPlan(renderPlan,{config:cfg,request:pictureRequest});
+      let compiled;try{if(cfg.format==='nai45'&&cfg.imageService!=='nai5'&&!newMotion&&!motionReplay)core.validateDirectorPlan(renderPlan,{config:cfg,request:pictureRequest,storyInput:extra?.storyInput||source.directorContext?.storyInput||record.storyInput},sourceImageId&&!extra?.newScene?source.plan:undefined);
         trace('image.compile.started',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,sourceImageId:sourceImageId||'',planCharacters:plan.characters?.length||0,sceneChars:String(plan.scene||'').length,format:cfg.format,ratio:cfg.ratio});compiled=core.compose(renderPlan,style,cfg);if(redrawAdaptation)compiled.languageAudit={...compiled.languageAudit,redrawAdaptation};if(sceneTranslation)compiled.languageAudit={...compiled.languageAudit,sceneTranslation,...(sceneTranslation.status==='fallback'?{warning:'场景英文补译未完成，已按原方案生成。'}:{})};trace('image.compile.completed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,syntax:compiled.syntax,promptChars:String(compiled.prompt||'').length,promptFingerprint:core.fingerprint(compiled.prompt||'')});}catch(error){
-        trace('image.compile.failed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,errorName:String(error?.name||''),errorMessage:String(error?.message||error)});const failed=await store.mutateRecord(key,r=>({...r,status:'failed',error:error.message,errorCode:error.code||'visual-compile',errorStatus:null,errorSource:'director-compile'}),t);emit('record',{messageId:key,record:failed});throw error;
+        trace('image.compile.failed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,errorName:String(error?.name||''),errorMessage:String(error?.message||error)});error.source='director-compile';if(!error.code)error.code='visual-compile';throw error;
       }
       if(!newMotion&&!motionReplay&&(record.kind==='story_cg'||compiled.syntax==='nai5-pipe')){
         const request={pictureRequest,
@@ -1748,7 +1801,6 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
           }
         }
       }
-      if(!newMotion&&!motionReplay)core.validateThreePersonBudget(renderPlan,compiled,cfg);
       const promptSpec=newMotion?extra?.promptSpec:motionReplay?source.motion.promptSpec:null;
       if(promptSpec&&!promptSpec.finalState&&!promptSpec.originalEdit){const delta=Motion.compile(promptSpec,style,cfg.format);compiled.prompt=delta.prompt;compiled.options={...compiled.options,negativePrompt:delta.negativePrompt};compiled.characters=[];compiled.sections={base:delta.prompt,characters:[]};compiled.syntax='motion-delta';compiled.budgetAudit=null;}
       
@@ -1859,12 +1911,19 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         error.code='UNCHANGED_FIXED_SEED';throw error;
       }
       const replacesImageId=mode==='replace'?sourceImageId:motionReplay&&extra?.replace===true?sourceImageId:null;
-      let rec=await store.mutateRecord(key,async r=>{await ensureTarget();return {...r,currentImageId:sourceImageId||r.currentImageId,status:'generating',budgetAudit:compiled.budgetAudit,generationPhase:'generating',jobId:job.id,timings:{...r.timings,imageTaskCreatedAt:Date.now()},error:'',errorSource:'',errorCode:'',errorStatus:null,errorDetail:'',warning:''};},t);emit('record',{messageId:key,record:rec});
+      let rec=await store.mutateRecord(key,async r=>{await ensureTarget();return {...r,currentImageId:sourceImageId||r.currentImageId,status:'generating',budgetAudit:compiled.budgetAudit,generationPhase:'generating',jobId:job.id,imageAttempt:null,timings:{...core.Status.textTimings(r.timings),imageTaskCreatedAt:attemptStartedAt},error:'',errorSource:'',errorCode:'',errorStatus:null,errorDetail:'',warning:''};},t);emit('record',{messageId:key,record:rec});
       tracker.drop('text:'+(record.generationId||requests[record.requestId]?.generationId));activity('generating',{operationId:job.id,messageId:key,requestId:record.requestId,taskType:extra?.newScene?'新场景':newMotion?(extra?.still?'图生图调整':'申请动态'):motionReplay?(replacesImageId?'动态重抽':'动态新增'):extra?.supplement?'补充剧情画面':tuning?'调整当前画面':mode==='replace'?'重抽画面':sourceImageId?'新增画面':'生成画面'});
       providerPhase=true;trace('image.provider.submitting',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,sourceImageId:sourceImageId||'',provider:compiled.seedreamViaTavo?'seedream-via-tavo':compiled.gptImageViaTavo?'gpt-image-via-tavo':compiled.gptImageConnection?'gpt-image-direct':compiled.directProvider||'',endpoint:compiled.gptImageConnection?.endpoint||undefined,model:compiled.gptImageConnection?.model||undefined,format:cfg.format,syntax:compiled.syntax});
+      let returnedAudit=null;
       try{
-        if(compiled.budgetAudit)compiled.budgetAudit.submittedDespiteOverBudget=compiled.budgetAudit.overBudget;
-        const result=await provider.generate(compiled,job,ensureTarget,()=>activity('saving',{operationId:job.id,messageId:key}));trace('image.provider.returned',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,pointerReturned:!!result?.pointer,seedReturned:result?.seed??null,requestAudit:result?.requestAudit?{providerExecutionConfirmed:result.requestAudit.providerExecutionConfirmed??null,method:result.requestAudit.method||'',status:result.requestAudit.status??null}:null});await ensureTarget();
+        if(compiled.budgetAudit)compiled.budgetAudit.submittedDespiteOverBudget=false;
+        const submitted=()=>{
+          if(compiled.budgetAudit)compiled.budgetAudit.submittedDespiteOverBudget=compiled.budgetAudit.overBudget;
+          if(cfg.format==='nai45'&&cfg.imageService!=='nai5'&&compiled.budgetAudit?.overBudget&&Number(compiled.budgetAudit.estimateAfter)>512){
+            emit('budget-warning',{message:'提示词超限，画质可能下降',chatId:t.chatId,messageId:key,jobId:job.id,requestId:record.requestId,estimate:compiled.budgetAudit.estimateAfter});
+          }
+        };
+        const result=await provider.generate(compiled,job,ensureTarget,()=>activity('saving',{operationId:job.id,messageId:key}),submitted);returnedAudit=result.requestAudit||null;trace('image.provider.returned',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,pointerReturned:!!result?.pointer,seedReturned:result?.seed??null,requestAudit:result?.requestAudit?{providerExecutionConfirmed:result.requestAudit.providerExecutionConfirmed??null,method:result.requestAudit.method||'',status:result.requestAudit.status??null}:null});await ensureTarget();
         activity('saving',{operationId:job.id,messageId:key});
         if(compiled.officialDirect&&result.requestAudit?.extraBody){motionParameters=result.requestAudit.extraBody;motionTransport={...motionTransport,extraBody:structuredClone(motionParameters),nativeParameterFields:Object.keys(motionParameters)};}
         const finalMotionTransport=motionTransport?{...motionTransport,providerRequest:result.requestAudit||null,parameterVerification:result.parameterVerification||{status:'not-returned',requestedStrength:motionParameters?.strength??null,requestedNoise:motionParameters?.noise??null,returnedStrength:null,returnedNoise:null},providerExecutionConfirmed:!!result.requestAudit?.providerExecutionConfirmed}:null;
@@ -1895,7 +1954,9 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         trace('image.provider-or-save.failed',{chatId:t.chatId,messageId:key,requestId:record.requestId||'',generationId:record.generationId||'',jobId:job.id,revisionAtStart:sourceRevision,currentRevision:revision(key,t),sourceWasRolledBack:sourceRevision!==revision(key,t),errorName:String(error?.name||''),errorMessage:String(error?.message||error),errorCode:String(error?.code||''),providerPhase:true,resultPointerReturned:!!job.result?.pointer});
         if(/来源消息/.test(error.message)||sourceRevision!==revision(key,t)){tracker.drop(job.id);emit('activity',{activity:tracker.snapshot()});try{await deleteUnreferenced(job.result?.pointer||'files/chat/'+job.filename,t);}catch{}return null;}
         const uncertain=!!job.result||[408,504].includes(Number(error.statusCode))||['IMAGE_TIMEOUT','IMAGE_STORAGE_FAILED','IMAGE_DOWNLOAD_HTTP','IMAGE_DOWNLOAD_NETWORK'].includes(error.code)||/超时|timeout|timed out|返回未包含|聊天已切换/i.test(error.message);
-        try{const failed=await store.mutateRecord(key,r=>({...r,status:uncertain?'uncertain':'failed',budgetAudit:compiled.budgetAudit,error:error.message,errorSource:error.source||'director-task',errorCode:error.code||'',errorStatus:error.statusCode||null,errorDetail:error.details||error.message,recoverableImage:job.result||null}),t);emit('record',{messageId:key,record:failed});}catch{}
+        const attempt=error.attempt?.jobId===job.id?error.attempt:{jobId:job.id,stage:returnedAudit?'save-or-commit':'unknown',requestAudit:returnedAudit};
+        const failureTimings={imageTaskCreatedAt:attemptStartedAt,...(attempt.timings||{}),failedAt:Date.now()};
+        try{const failed=await store.mutateRecord(key,r=>({...r,jobId:job.id,imageAttempt:{...attempt,timings:failureTimings},timings:failureTimings,status:uncertain?'uncertain':'failed',budgetAudit:compiled.budgetAudit,error:error.message,errorSource:error.source||'director-task',errorCode:error.code||'',errorStatus:error.statusCode||null,errorDetail:error.details||error.message,recoverableImage:job.result||null}),t);emit('record',{messageId:key,record:failed});}catch{}
         if(!closed&&store.token().chatId===t.chatId)activity(uncertain?'uncertain':'failed',{operationId:job.id,messageId:key,error:error.message,errorCode:error.code,statusCode:error.statusCode});notice(error.message);throw error;
       }
     })().catch(async error=>{
@@ -1907,8 +1968,8 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         if(sourceRevision!==revision(key,submissionToken))throw Error('stale preparation');
         tracker.dropMessage(key);
         const detail=error.message||String(error);
-        activity('failed',{operationId:'prepare:'+key,messageId:key,error:detail});
-        try{const failed=await store.mutateRecord(key,r=>({...r,status:'failed',generationPhase:'failed',error:detail,errorSource:r.error===detail&&r.errorSource?r.errorSource:'director-prepare',errorCode:error.code||(r.error===detail?r.errorCode:'')||'image-prepare',errorStatus:error.statusCode||null,errorDetail:detail}),submissionToken);emit('record',{messageId:key,record:failed});}catch{}
+        activity('failed',{operationId:attemptJobId,messageId:key,error:detail});
+        try{const failed=await store.mutateRecord(key,r=>({...r,jobId:attemptJobId,imageAttempt:{jobId:attemptJobId,stage:'not-submitted',requestAudit:null},timings:{imageTaskCreatedAt:attemptStartedAt,failedAt:Date.now()},budgetAudit:null,warning:'',status:'failed',generationPhase:'failed',error:detail,errorSource:error.source||'director-prepare',errorCode:error.code||'image-prepare',errorStatus:error.statusCode||null,errorDetail:detail}),submissionToken);emit('record',{messageId:key,record:failed});}catch{}
         notice(detail);
       }catch{}
       throw error;
@@ -2086,7 +2147,7 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
         const current=await getMessage(key);await store.guard(t);
         return !!current&&sourceRevision===revision(key,t)&&core.fingerprint(core.storyText(current.content||current.text||''))===bodyHash;
       };
-      const resolved=await directSavedVisual(request,storyInput,t),plan=resolved.plan;
+      const resolved=await directSavedVisual(request,storyInput,t,{verifySource}),plan=resolved.plan;
       if(!await verifySource())throw Error('原始正文已变化，取消补图以避免绑定到错误消息');
       requests[id]=request;requests=retainRequests(requests,24);await store.set('requests',requests,'chat',t);await store.guard(t);
       const record=await store.mutateRecord(key,async current=>{
@@ -2122,7 +2183,8 @@ const address=new URL(url||(provider==='official'?'https://image.novelai.net/ai/
        const request={id:core.id('new-scene'),kind:'story_cg',newScene:true,sceneSelection:'saved-reply',previousScene:{scene:image.plan?.scene||'',moment:image.plan?.directorSummary?.moment||''},request:core.clean(sceneRequest),storyInput:prose,
          wardrobe:turnWardrobe,physicalState:physicalStateForReply(messageId,message),config:{...config,shot:options.shot==='full'?'full':'near'},style:currentStyle()};
       await captureDirectorFrame(request.config,token);
-      const visual=await directSavedVisual(request,prose,token);
+      const verifySource=async()=>{const latest=await getMessage(messageId);await store.guard(token);return !!latest&&revision(mid,token)===sourceRevision&&core.fingerprint(core.storyText(latest.content||latest.text||''))===bodyHash;};
+       const visual=await directSavedVisual(request,prose,token,{verifySource});
       const latest=await getMessage(messageId);await store.guard(token);
       if(!latest||revision(mid,token)!==sourceRevision||core.fingerprint(core.storyText(latest.content||latest.text||''))!==bodyHash)throw Error('原始剧情已变化，请重新打开对应回复。');
       return generate(messageId,true,imageId,visual.plan,'append',{newScene:true,confirmedService:options.confirmedService,bodyHash,request:request.request,shot:request.config.shot,

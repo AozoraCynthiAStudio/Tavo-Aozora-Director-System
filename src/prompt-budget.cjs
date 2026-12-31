@@ -4,7 +4,7 @@ const risk=text=>{const words=String(text||'').trim().split(/\s+/).filter(Boolea
 function converge(plan,style,parts){
  const prompt=[parts.base,...parts.characters.map(c=>c.prompt)].join(' | ');
  const estimate=risk(prompt);const over=estimate.estimate>512;
- return {prompt,base:parts.base,scene:plan.scene,audit:{before:estimate,after:estimate,soft:512,target:512,warningThreshold:512,removed:[],adjusted:[],exactTokenizer:false,cameraFallback:'none',submittedDespiteOverBudget:over,estimateBefore:estimate.estimate,estimateAfter:estimate.estimate,method:estimate.method,overBudget:over,risk:over,mode:'audited',warning:over?'提示词粗估超过512，已照常提交；不是精确T5计数。':''}};
+ return {prompt,base:parts.base,scene:plan.scene,audit:{before:estimate,after:estimate,soft:512,target:512,warningThreshold:512,removed:[],adjusted:[],exactTokenizer:false,cameraFallback:'none',submittedDespiteOverBudget:over,estimateBefore:estimate.estimate,estimateAfter:estimate.estimate,method:estimate.method,overBudget:over,risk:over,mode:'audited',warning:over?'提示词数量估算超过512，可能导致画面质量下降。':''}};
 }
 const nai5Limit=1471;
 const nai5Estimate=text=>Math.ceil([...String(text||'').trim()].length/4.4);

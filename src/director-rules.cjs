@@ -41,8 +41,8 @@ function compileRuleLayers(request,catalog={}, {castLimit}={}){
  return keys.map((key,i)=>{
   let text=catalog[key];
   if(key==='castComposition'&&castLimit!=null){
-   if(castLimit===3&&request.config?.imageService!=='nai5')text+=' 一般选两位清晰主体。三人互动确实需要同时看见三位时，可以安排三位，保持角色词与场景简洁。';
-   text+=' 本帧最多 '+castLimit+' 位清晰主体。先选主体，Scene 人数标签与独立人物栏都只计算这些主体。其余参与者通过自然延伸到画外的必要局部交代动作；局部不得露出可辨认的脸或足以构成独立人物的身体，不单独建立人物栏或增加人数标签。';
+   if(castLimit>2&&request.config?.imageService!=='nai5')text+=' 玩家明确指定多人同框，按指定人数安排，保留主要人物与互动，并尽量精简场景及人物词。';
+   text+=' 本帧最多 '+castLimit+' 位清晰主体。先根据本幕主要互动选择主体，Scene 人数标签与独立人物栏都只计算这些主体。其余参与者通过自然延伸到画外的必要局部交代动作；局部不得露出可辨认的脸或足以构成独立人物的身体，不单独建立人物栏或增加人数标签。';
   }
   return {name:String(i+1).padStart(2,'0')+'-'+key,text,stage:key===ADULT_GATE_KEY?'gate':ADULT_DETAIL_KEYS.includes(key)?'conditional-detail':'core'};
  });

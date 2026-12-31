@@ -12,3 +12,21 @@
 .ad-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 
 .pp-ui :is(#city-style-save-state,#motion-save-state,#paste-status,#studio-size-status,#params-status,#ad-log-detail-feedback){color:#94233f!important;font-weight:750!important;opacity:1!important}
+/* Budget warning uses the original Phantom status sign without borrowing the
+   task-state label. Anchor to the active image surface, never to the host bar. */
+#ad-prompt-budget-warning{
+ position:absolute!important;z-index:15!important;inset:auto auto 8px 8px!important;display:flex!important;align-items:center!important;gap:6px!important;
+ width:max-content!important;min-width:0!important;max-width:calc(100% - 16px)!important;box-sizing:border-box!important;margin:0!important;padding:5px 12px 5px 10px!important;
+ border:0!important;border-radius:0!important;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)!important;background:linear-gradient(135deg,#2c1b27f2,#19121df0)!important;
+ color:#e1cfaf!important;font:italic 650 11px/1.5 "Microsoft YaHei",system-ui,sans-serif!important;letter-spacing:.035em!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;text-align:left!important;pointer-events:none!important;box-shadow:none!important;
+}
+#ad-prompt-budget-warning[hidden]{display:none!important}
+#ad-prompt-budget-warning::before{content:""!important;position:absolute!important;left:7px!important;top:1px!important;width:17px!important;height:1px!important;background:#c7a57280!important}
+#ad-prompt-budget-warning::after{content:""!important;position:absolute!important;right:5px!important;bottom:0!important;width:24px!important;height:2px!important;background:#a7324b!important}
+#ad-prompt-budget-warning .ad-budget-glyph{display:grid!important;place-items:center!important;flex:0 0 11px!important;width:11px!important;height:11px!important;color:#e2ad62!important}
+#ad-prompt-budget-warning .ad-budget-glyph svg{display:block!important;width:11px!important;height:11px!important;fill:none!important;stroke:currentColor!important;stroke-width:2.2!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+#ad-prompt-budget-warning .ad-budget-text{min-width:0!important;flex:0 1 auto!important;white-space:normal!important}
+#addock-stage:has(#ad-card-state[data-pixels=true]:not([hidden]))>#ad-prompt-budget-warning,
+#ad-reader .ar-stage:has(#ar-image-state[data-pixels=true]:not([hidden]))>#ad-prompt-budget-warning{bottom:42px!important}
+#addock-fullview #addock-fullview-image-wrap>#ad-prompt-budget-warning{bottom:140px!important;left:12px!important;max-width:calc(100% - 24px)!important}

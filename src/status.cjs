@@ -27,4 +27,21 @@ function imageFailure(value){
  return {title:'本轮画面未完成',hint:message||'可在运行记录查看本次任务。'};
 }
 function createTracker(){let serial=0;const tasks=new Map();return {update(id,value){const previous=tasks.get(id);tasks.set(id,{...previous,...value,operationId:id,order:previous?.order||++serial,updated:++serial});if(tasks.size>40){for(const [key,row]of tasks){if(!describe(row).busy&&key!==id){tasks.delete(key);if(tasks.size<=24)break;}}}return this.snapshot();},drop(id){tasks.delete(id);return this.snapshot();},dropMessage(mid){for(const [key,row]of tasks)if(String(row.messageId)===String(mid))tasks.delete(key);return this.snapshot();},snapshot(){const rows=[...tasks.values()],busy=rows.filter(r=>describe(r).busy);return describe((busy.length?busy.sort((a,b)=>a.order-b.order):rows.sort((a,b)=>a.updated-b.updated)).at(-1)||{});},reset(){tasks.clear();}};}
-module.exports={describe,fromRecord,createTracker,imageFailure,GPT_IMAGE_CONTENT_HINT};
+// A message can have multiple generated images; an image attempt cannot. Never
+// look up failure metadata by the gallery selection or the last successful image.
+function recordDiagnostics(record,completed){
+ const image=completed?(record.jobId?record.images?.find(i=>i.id===record.jobId):record.images?.find(i=>i.id===record.currentImageId)):null;
+ const attempt=!completed&&record.jobId&&record.imageAttempt?.jobId===record.jobId?record.imageAttempt:null;
+ const audit=image?.requestAudit||attempt?.requestAudit||null;
+ return {attemptId:record.jobId||null,stage:attempt?.stage||(completed?'done':record.status),
+  requestAudit:audit,submissionState:audit?.submissionState||(attempt?.stage==='not-submitted'?'not-submitted':'unknown'),
+  seedVerification:image?.seedVerification||{status:image?.seed==null?'not-returned':image.seed===image.requestedSeed?'matched':'mismatch',requestedSeed:image?.requestedSeed??audit?.requestedSeed??null,returnedSeed:image?.seed??null,source:image?.seedSource||null},
+  metadataStorage:image?.metadata?.metadataStorage??null,budgetAudit:completed?image?.budgetAudit:record.budgetAudit,
+  timings:attempt?.timings||record.timings,errorSource:record.errorSource,errorCode:record.errorCode,errorStatus:record.errorStatus??null,errorDetail:record.errorDetail,
+  verification:image?.verification||{status:'unknown'},providerFields:image?.providerFields??null};
+}
+function textTimings(previous={}){
+ const fields=['requestCreatedAt','preparedAt','textCompletedAt','eventReceivedAt','messageReadMs','queuedAt'];
+ return Object.fromEntries(fields.filter(k=>previous&&previous[k]!=null).map(k=>[k,previous[k]]));
+}
+module.exports={describe,fromRecord,createTracker,imageFailure,GPT_IMAGE_CONTENT_HINT,recordDiagnostics,textTimings};

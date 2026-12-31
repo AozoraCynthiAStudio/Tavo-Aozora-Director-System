@@ -10,6 +10,7 @@ exports.read=(root,p)=>{
   covers.seedream_soft_portrait=asset('src/assets/style-cover-seedream.jpg');
   covers.nai45_japanese_semireal_cg=asset('src/assets/style-cover-nai45-japanese-semireal.jpg');
   covers.nai45_fine_painted_cg=asset('src/assets/style-cover-nai45-fine-painted.jpg');
+  covers.nai45_natural_painted_cg=asset('src/assets/style-cover-nai45-natural-painted.jpg');
   covers.nai45_vtuber_cg=asset('src/assets/style-cover-nai45-vtuber.jpg');
   covers.nai45_promo_illustration=asset('src/assets/style-cover-nai45-promo-illustration.jpg');
   covers.nai45_modern_anime_cg=asset('src/assets/style-cover-nai45-modern-anime-cg.jpg');

@@ -4,7 +4,7 @@ const endpoint='https://api.hamubox.com/v1/image/generations';
 const CoreRules=typeof require==='function'?require('./core.cjs'):Core;
 const keyName='aozora_hamubox_key_v1';
 
-async function generate(tavo,compiled,guard){
+async function generate(tavo,compiled,guard,onSubmitted=()=>{}){
   const gpt=!!compiled.gptImageConnection;
   const connection=compiled.gptImageConnection||compiled.seedreamConnection;
   const url=connection?.endpoint||endpoint;
@@ -27,7 +27,8 @@ async function generate(tavo,compiled,guard){
   const headers={Authorization:'Bearer '+key,Accept:'application/json'};
   const controller=new AbortController(), signal=controller.signal;
   const timer=setTimeout(()=>controller.abort(),gpt?300000:180000);
-  let taskId='';
+  let taskId='',audit=null,imageStage='http-submit';
+  const auditMethod=gpt?'gpt-image-direct':connection?(sync?'seedream-sync':'seedream-async'):'hamubox-direct';
   const contentRejection=/content[_ -](?:policy[_ -]violation|moderation|filter)|moderation[_ -]blocked|safety[_ -](?:system|violation|rejection)|responsibleaipolicyviolation|blocked by (?:the )?(?:safety|moderation)|内容审核|安全审核/i;
   function providerError(code,message,statusCode){
     const sourceCode=String(code||'').replaceAll(key,'[已隐藏]').slice(0,80);
@@ -37,10 +38,24 @@ async function generate(tavo,compiled,guard){
   }
   async function request(address,options){
     await guard();
+    if(options?.method==='POST'){
+      // Capture the actual submit body. Never copy reference-image bytes or headers into history.
+      const {image,images:references,...plain}=body;
+      const safeBody={...plain,...(image?{image:image.map(()=> '[图片数据已省略]')}:{ }),
+        ...(references?{images:references.map(v=>typeof v==='string'?'[图片数据已省略]':{image_url:'[图片数据已省略]'})}:{ })};
+      audit={method:auditMethod,endpoint:url,model:body.model,resolution:body.resolution||body.size,referenceCount:images.length,submittedAt:Date.now(),
+        wireAudit:{schema:'aozora-provider-wire-audit-v1',capturePoint:'immediately-before-fetch',method:'POST',endpoint:url,model:body.model,
+          contentType:'application/json',input:body.prompt,body:safeBody,imagePayloadIncluded:images.length>0}};
+      onSubmitted();
+    }else imageStage=options?.headers?'poll':'download';
     const response=await fetch(address,{...options,signal,redirect:'error',credentials:'omit'});
+    if(audit&&options?.method==='POST')audit.response={status:response.status};
     if(!response.ok){
+      const fallback=response.clone?.();
       const failure=await response.json().catch(()=>null);
-      throw providerError(failure?.error?.code,failure?.error?.message,response.status);
+      const detail=failure?.error?.message||failure?.message||(typeof failure?.error==='string'?failure.error:'')||
+        (fallback?await fallback.text().catch(()=>''):'');
+      throw providerError(failure?.error?.code||failure?.code,detail,response.status);
     }
     return response;
   }
@@ -69,10 +84,11 @@ async function generate(tavo,compiled,guard){
     const jpeg=bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
     if(!jpeg)Official.pngDimensions(bytes);
     const mime=jpeg?'image/jpeg':'image/png';
-    return {data:'data:'+mime+';base64,'+Official.encode(bytes),imageExtension:jpeg?'jpg':'png',directAudit:{method:gpt?'gpt-image-direct':connection?(sync?'seedream-sync':'seedream-async'):'hamubox-direct',endpoint:url,model:body.model,taskId,resolution:body.resolution||body.size,referenceCount:images.length,actualCostUsd:task.usage?.actual_cost_usd??null}};
+    return {data:'data:'+mime+';base64,'+Official.encode(bytes),imageExtension:jpeg?'jpg':'png',directAudit:{...audit,taskId,actualCostUsd:task.usage?.actual_cost_usd??null}};
   }catch(error){
-    if(error.name==='AbortError')throw Error('Hamubox 等待或下载超时'+(taskId?'，可在站内查询任务 '+taskId:'，请先核对站内是否已创建任务'));
-    if(taskId)error.message+='（任务 '+taskId+'）';
+    if(error.name==='AbortError'){const timeout=Error('Hamubox 等待或下载超时'+(taskId?'，可在站内查询任务 '+taskId:'，请先核对站内是否已创建任务'));timeout.details=error.message;error=timeout;}
+    else if(taskId)error.message+='（任务 '+taskId+'）';
+    if(audit){error.directAudit={...audit,taskId};error.imageStage=imageStage;}
     throw error;
   }finally{clearTimeout(timer);}
 }
