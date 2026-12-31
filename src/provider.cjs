@@ -67,7 +67,16 @@ function createProvider(tavo,core){
     return {seedStatus:seed===null?'not-returned':compiled.requestedSeed===null||compiled.requestedSeed===undefined?'returned':seed===compiled.requestedSeed?'matched':'mismatch',status:info?.hasPrompt?(missing.length?'mismatch':'prompt-fields-confirmed'):'unknown',missing,seedMismatch,seedDifferent:seed!==null&&compiled.requestedSeed!==null&&compiled.requestedSeed!==undefined&&seed!==compiled.requestedSeed,negativeUnconfirmed,isolationUnconfirmed,characterPromptSyntax:pipeSyntax?compiled.syntax:'generic',visualConsistency:'not-evaluated',notes,warning:warnings.join('；')};
   }
   async function generate(compiled,job,guard,onReturned=()=>{},onSubmitted=()=>{}){
-    await guard();const options={...compiled.options,timeout:0,saveAs:job.filename||'ad_image_'+job.id+'.png',scope:job.filename?'global':'chat'};
+    await guard();
+    const options={...compiled.options,timeout:0,saveAs:job.filename||'ad_image_'+job.id+'.png',scope:job.filename?'global':'chat'};
+    let hostCharacterNegativeTransport;
+    if(compiled.syntax==='nai5-pipe'&&!compiled.officialDirect&&!compiled.hamuboxDirect&&compiled.sections?.characters?.some(c=>c.negativePrompt)){
+      if(compiled.nai5NegativeFallback){
+        const base=options.negativePrompt||'';
+        options.negativePrompt=base.includes(compiled.nai5NegativeFallback)?base:[base,compiled.nai5NegativeFallback].filter(Boolean).join(', ');
+        hostCharacterNegativeTransport='host-global-compatible-fallback';
+      }else hostCharacterNegativeTransport='host-character-negatives-not-submitted';
+    }
     const method=compiled.seedreamViaTavo?'seedream-via-tavo':compiled.gptImageViaTavo?'gpt-image-via-tavo':compiled.gptImageConnection?'gpt-image-direct':compiled.seedreamConnection?'seedream-direct':compiled.hamuboxDirect?'hamubox-direct':compiled.officialDirect?'novelai-direct':'tavo.image.generate';
     const direct=!!(compiled.officialDirect||compiled.hamuboxDirect);
     // Keep the actual arguments unchanged. The log gets a detached, redacted snapshot.
@@ -75,9 +84,9 @@ function createProvider(tavo,core){
     const snapshot=auditCopy({options:safeOptions,sections:compiled.sections??null});
     const {referenceImages,...auditOptions}=snapshot.options;
     const refs=Array.isArray(referenceImages)?referenceImages:[];
-    const requestAudit={attemptId:job.id,method,referenceImages:refs,extraBody:snapshot.options.extraBody||{},
+    const requestAudit={attemptId:job.id,method,...(hostCharacterNegativeTransport?{characterNegativeTransport:hostCharacterNegativeTransport}:{}),referenceImages:refs,extraBody:snapshot.options.extraBody||{},
       promptTransportAudit:{schema:'aozora-prompt-transport-audit-v1',capturePoint:'plugin-provider-boundary',transport:method,
-        prompt:compiled.prompt||'',syntax:compiled.syntax||'',format:compiled.format||'',sections:snapshot.sections,
+        prompt:compiled.prompt||'',syntax:compiled.syntax||'',format:compiled.format||'',sections:snapshot.sections,...(hostCharacterNegativeTransport?{characterNegativeTransport:hostCharacterNegativeTransport}:{}),
         negativePrompt:options.negativePrompt||'',options:auditOptions,referenceImageNames:refs.map(v=>String(v).split('/').pop()),
         downstreamProviderPayload:direct?'NOT_SUBMITTED':'UNKNOWN_HOST_CONTROLLED'},
       requestedSeed:compiled.requestedSeed??null,submittedAt:null,submissionState:'not-submitted',providerExecutionConfirmed:false};

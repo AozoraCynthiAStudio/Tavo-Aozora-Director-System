@@ -13,7 +13,7 @@ const RuleCompiler=typeof require==='function'?require('./director-rules.cjs'):D
 // Pure protocol / composition. No host, DOM, storage or provider requests.
 const Budget=typeof require==='function'?require('./prompt-budget.cjs'):DirectorBudget;
 const DNA=typeof require==='function'?require('./identity-dna.cjs'):DirectorDNA;
-const VERSION = '2.7.0';
+const VERSION = '2.8.4';
 const NAI_GROUP_DETAIL_THRESHOLD = 2;
 const NAI45_DEFAULT_CLEAR_SUBJECTS = 2;
 const DEFAULTS = {format:'nai45',shot:'near',ratio:'api',styleId:'',seedFixed:false,seedValue:'',autoGenerate:true,autoExpand:false};
@@ -126,7 +126,7 @@ function normalizedPlan(value){
     if(!name||!identity)throw Error('人物姓名与外貌提示词不可为空');
     const key=name.normalize('NFKC').toLowerCase()+'|'+form.normalize('NFKC').toLowerCase();
     if(seen.has(key))throw Error('重复的人物身份');seen.add(key);
-    return Wardrobe.normalizeCharacter({name,form,identity,portraitAppearance:clean(p.portraitAppearance).slice(0,600),referenceCharacter:clean(p.referenceCharacter).slice(0,160),nai5Face:p.nai5Face,frameMakeup:PhysicalState.makeupText(p.frameMakeup),...(registrationDNA?{registrationDNA}:{}),...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{}),...(frameSelection?{frameSelection}:{}),equipment:p.equipment,...(p.relation!==undefined?{relation:VisualProtocol.relation(p.relation)}:{})});
+    return Wardrobe.normalizeCharacter({name,form,identity,portraitAppearance:clean(p.portraitService)==='nai5'?clean(p.portraitAppearance):clean(p.portraitAppearance).slice(0,600),portraitService:clean(p.portraitService),referenceCharacter:clean(p.referenceCharacter).slice(0,160),nai5Face:p.nai5Face,frameMakeup:PhysicalState.makeupText(p.frameMakeup),...(registrationDNA?{registrationDNA}:{}),...(Object.keys(appearanceOverrides).length?{appearanceOverrides}:{}),...(frameSelection?{frameSelection}:{}),equipment:p.equipment,...(p.relation!==undefined?{relation:VisualProtocol.relation(p.relation)}:{})});
   });
   const directorSummary=VisualProtocol.directorSummary(value.directorSummary),sourceExcerpt=VisualProtocol.sourceExcerpt(value.sourceExcerpt);
   return {scene,characters,...(directorSummary?{directorSummary}:{}),...(sourceExcerpt!==undefined?{sourceExcerpt}:{}),...(Array.isArray(value.fragments)?{fragments:value.fragments.slice(0,6)}:{}),...(clean(value.description)?{description:clean(value.description).replace(/\s*\n\s*/g,' ').slice(0,600)}:{})};
@@ -402,7 +402,7 @@ function completeDraft(draft,request,profiles){
    :candidateDNA(visualValue(actor.identity));
   const identity=visualValue(actor.identity).replace(/\bregistered appearance\b\s*,?\s*/gi,'').trim()
     ||clean(profile?.identity)||DNA.snapshotIdentity(profile?.registrationDNA)||DNA.snapshotIdentity(registrationDNA)||'person';
-  characters.push({name:canonicalName,form,identity,referenceCharacter:target?clean(request.referenceCharacter).slice(0,160):undefined,portraitAppearance:visualValue(actor.portraitAppearance),frameMakeup:PhysicalState.makeupText(actor.frameMakeup),registrationDNA,appearanceOverrides:repairOverrides(actor.appearanceOverrides),frameSelection:VisualProtocol.frameSelection(actor.frameSelection),equipment:repairEquipment(actor.equipment),relation:VisualProtocol.relation(actor.relation)||undefined});
+  characters.push({name:canonicalName,form,identity,referenceCharacter:target?clean(request.referenceCharacter).slice(0,160):undefined,portraitAppearance:seedService(request.config)==='nai45'?'':visualValue(actor.portraitAppearance),portraitService:actor.portraitAppearance&&seedService(request.config)!=='nai45'?seedService(request.config):'',frameMakeup:PhysicalState.makeupText(actor.frameMakeup),registrationDNA,appearanceOverrides:repairOverrides(actor.appearanceOverrides),frameSelection:VisualProtocol.frameSelection(actor.frameSelection),equipment:repairEquipment(actor.equipment),relation:VisualProtocol.relation(actor.relation)||undefined});
  }
  return {...draft,scene:visualValue(draft.scene),characters};
 }
@@ -586,16 +586,248 @@ function replaceMakeup(text,makeup){
   .split(/\s*,\s*/).map(clean).filter(part=>part&&/[a-z\p{L}]/iu.test(part)).join(', ').replace(/\s+([.;])/g,'$1');
  return [cleaned,makeup].filter(Boolean).join(', ');
 }
-function compose(plan,style={},config={}){
+// Render-only NAI4.5 cue. Match explicit iris colours, never hair, clothes,
+// character names, the style palette or unqualified blue/green.
+const EYE_HIGHLIGHT='subtle eye highlights';
+const eyeText=value=>clean(value).toLowerCase().replace(/[_-]/g,' ').replace(/[{}\[\]()]/g,'').replace(/\d+(?:\.\d+)?::|::/g,'').replace(/\s+/g,' ');
+const lightEyeColour='(?:(?:pale|light|ice|icy|sky|baby|powder|pastel) (?:blue|green|gr[ae]y|brown|hazel|amber|gold|violet|purple|pink|silver|aqua|cyan|turquoise)(?: (?:blue|green|gr[ae]y))?|silver(?: (?:gr[ae]y|blue))?|gr[ae]y|aqua|cyan|turquoise|light colou?red|light|pale)';
+const irisNoun='(?:eyes?|iris(?:es)?)';
+const eyeShape='(?:(?:left|right|almond shaped|round|wide|narrow|upturned|downturned) )*';
+const beforeIris=new RegExp('\\b'+lightEyeColour+' '+eyeShape+irisNoun+'\\b','gi');
+const pairedIris=new RegExp('\\b'+lightEyeColour+' (?:and|/) (?:one )?(?:(?:dark|deep|light|pale|navy) )?(?:blue|green|gr[ae]y|black|brown|hazel|amber|gold|violet|purple|pink|silver|aqua|cyan|turquoise) '+eyeShape+irisNoun+'\\b','gi');
+const afterIris=new RegExp('\\b'+irisNoun+'(?: colou?r)? *(?:[:=]|is |are |of |colou?red ) *(?:very |slightly |soft )?'+lightEyeColour+'\\b(?=\\s*(?:$|[,.;!?])|\\s+(?:and|with|looking|gazing|open|wide|half open)\\b)','gi');
+const darkColourBefore=/\b(?:dark|deep|navy|midnight|dusky|black|not|no|without)(?: (?:very|slightly|rather|almost))* $/i;
+const darkIris=/\b(?:dark|deep|navy|midnight|dusky|black)(?: (?:blue|green|gr[ae]y|brown|hazel|violet|purple|silver|aqua|cyan|turquoise))* (?:(?:left|right) )?(?:eyes?|iris(?:es)?)\b|\b(?:eyes?|iris(?:es)?)(?: colou?r)? *(?:[:=]|is |are |of ) *(?:dark|deep|navy|midnight|dusky|black)\b/i;
+function hasLightIris(identity){
+ const value=eyeText(clean(identity).replace(/-\d+(?:\.\d+)?::[^]*?::/g,''));
+ for(const pattern of [beforeIris,afterIris,...(/heterochromia|\b(?:left|right) (?:eye|iris)\b|\b(?:one|other) eye\b/i.test(value)?[pairedIris]:[])]){
+  for(const match of value.matchAll(pattern)){
+   const prefix=value.slice(Math.max(0,match.index-40),match.index);
+   if(darkColourBefore.test(prefix))continue;
+   // Conflicting descriptions without an explicit split are ambiguous.
+   if(darkIris.test(value)&&!/heterochromia|\b(?:left|right) (?:eye|iris)\b|\b(?:one|other) eye\b/i.test(value))continue;
+   return true;
+  }
+ }
+ return false;
+}
+const eyeHighlightPresent=/\bcatch ?lights?\b|\b(?:eye|iris) (?:highlights?|glints?|reflections?|sparkles?)\b|\b(?:sparkling|shiny|glossy|glistening|glowing|reflective) (?:eyes?|irises?)\b|\b(?:eyes?|irises?) (?:is |are )?(?:sparkling|shiny|glossy|glistening|glowing|reflective)\b|\b(?:highlights?|glints?|reflections?|sparkles?) (?:in|on) (?:(?:the|her|his|their|both|pale|light|blue|green|gray|grey|silver|aqua|cyan|turquoise) )*(?:eyes?|irises?)\b|\b(?:eyes?|irises?) (?:with|have|has) (?:subtle |soft |bright |small )?(?:highlights?|glints?|reflections?|sparkles?)\b/i;
+const eyeUnavailable=/\b(?:closed|shut|covered|hidden|concealed|obscured|occluded) (?:eyes?|irises?|face)\b|\b(?:eyes?|irises?|face|head) (?:(?:is|are|fully|both|completely|tightly) )*(?:closed|shut|covered|hidden|concealed|obscured|occluded|not visible|not shown|cropped out|out of frame|off frame)\b|\b(?:no|without|not showing) (?:visible )?(?:eyes?|face)\b|\b(?:blindfold(?:ed)?|eye ?mask|eye ?patch|hair over (?:both |the )?eyes?|sunglasses)(?! (?:on (?:the |her |his |their )?(?:head|forehead)|pushed up))\b|\b(?:rear view|back view|from behind|facing away|head turned away)\b|\b(?:mouth|lips?|nose|chin|lower face|ear|cheek|hair) (?:close up|only|detail shot)\b|\b(?:close up|detail shot) (?:of|on) (?:(?:the|her|his|their) )?(?:mouth|lips?|nose|chin|lower face|ear|cheek|hair)\b/i;
+function actorNamed(clause,actor){
+ const name=eyeText(actor.name);
+ if(!name)return false;
+ if(!/^[a-z0-9 _'-]+$/i.test(name))return clause.includes(name);
+ return (' '+clause.replace(/[^a-z0-9_'-]+/g,' ')+' ').includes(' '+name+' ');
+}
+function sceneEyeCue(pattern,scene,actor,actors){
+ for(const clause of eyeText(scene).split(/[,;.!?\n]|\b(?:while|whereas)\b/)){
+  if(!pattern.test(clause))continue;
+  const named=actors.filter(person=>actorNamed(clause,person));
+  // A cue explicitly assigned to one actor must not suppress their companion.
+  // Treat ambiguous, unassigned cues conservatively as shared.
+  if(named.length!==1||named[0]===actor)return true;
+ }
+ return false;
+}
+function addNai45EyeHighlights(plan,style,cfg,audit,identities){
+ if(cfg.format!=='nai45'||seedService(cfg)!=='nai45'||audit.faceOffFrame)return;
+ if(eyeHighlightPresent.test(eyeText(style.positive))||(style.useNegative!==false&&eyeHighlightPresent.test(eyeText(style.negative))))return;
+ const needed=plan.characters.filter((actor,index)=>{
+  const own=eyeText([actor.identity,actor.relation,actor.outfit].filter(Boolean).join(', '));
+  return hasLightIris(identities[index])&&!eyeUnavailable.test(own)&&!eyeHighlightPresent.test(own)
+    &&!sceneEyeCue(eyeUnavailable,plan.scene,actor,plan.characters)&&!sceneEyeCue(eyeHighlightPresent,plan.scene,actor,plan.characters);
+ });
+ if(!needed.length)return;
+ // The standard prompt compiler handles the combined budget, like every
+ // other approved appearance cue; there is no separate eye-tag threshold.
+ for(const actor of needed){
+  actor.identity=[actor.identity,EYE_HIGHLIGHT].filter(Boolean).join(', ');
+  audit.adjusted.push({name:actor.name,field:'identity',text:EYE_HIGHLIGHT,reason:'light-iris-highlight'});
+ }
+}
+// NAI5 treats very pale irises differently. Keep this rendering correction
+// separate from NAI4.5's eye highlight cue and from persistent identity data.
+const NAI5_PUPIL='clearly defined dark pupils',NAI5_IRIS='natural iris shading';
+const NAI5_NO_GLOW='glowing eyes',NAI5_NO_WHITE='white pupils';
+const darkPupilPresent=/\b(?:clearly|well|sharply|distinctly) defined dark pupils?\b|\bdark (?:clearly|well|sharply|distinctly) defined pupils?\b/i;
+const naturalIrisPresent=/\bnatural iris shading\b|\bnaturally shaded irises?\b/i;
+const specialIris=/\b(?:glowing|luminous|luminescent|emissive|radiant|light emitting|flaming|burning|neon|supernatural|magical|solid white|white|blank|pupilless|robotic|cybernetic|mechanical|star shaped|heart shaped|cross shaped|spiral|slit|ring shaped) (?:(?:pale|light|bright|dark|deep|silver|blue|green|gr[ae]y|amber|gold|cyan|aqua|turquoise|violet|purple|pink|red|white|black|brown|hazel) ){0,3}(?:eyes?|iris(?:es)?|pupils?)\b|\b(?:eyes?|iris(?:es)?|pupils?) (?:(?:is|are|with|that) )*(?:glow(?:ing|s)?|emit(?:ting|s)? light|white|blank|pupilless|mechanical|slit shaped)\b|\b(?:pupilless|no pupils?|without pupils?|black sclera|glowing eyed|luminous eyed)\b/i;
+const noGlowPresent=/\bglowing eyes?\b/i,noWhitePresent=/\bwhite pupils?\b/i;
+const weightedTerms=(weight,parts)=>parts.length?weight+'::'+parts.join(', ')+'::':'';
+function addNai5EyeCorrection(plan,style,cfg,audit,identities){
+ if(cfg.format!=='nai45'||seedService(cfg)!=='nai5'||audit.faceOffFrame)return;
+ const stylePositive=eyeText(style.positive),styleNegative=style.useNegative?eyeText(style.negative):'';
+ if(specialIris.test(stylePositive))return;
+ for(const [index,actor] of plan.characters.entries()){
+  const own=eyeText([actor.identity,actor.relation,actor.outfit].filter(Boolean).join(', '));
+  if(!hasLightIris(identities[index])||eyeUnavailable.test(own)||specialIris.test(own)
+    ||sceneEyeCue(eyeUnavailable,plan.scene,actor,plan.characters)||sceneEyeCue(specialIris,plan.scene,actor,plan.characters))continue;
+  const has=pattern=>pattern.test(stylePositive)||pattern.test(own)||sceneEyeCue(pattern,plan.scene,actor,plan.characters);
+  const positive=weightedTerms(1.5,[...(!has(darkPupilPresent)?[NAI5_PUPIL]:[]),...(!has(naturalIrisPresent)?[NAI5_IRIS]:[])]);
+  const negative=weightedTerms(2,[...(!noGlowPresent.test(styleNegative)?[NAI5_NO_GLOW]:[]),...(!noWhitePresent.test(styleNegative)?[NAI5_NO_WHITE]:[])]);
+  if(positive){
+   actor.identity=[actor.identity,positive].filter(Boolean).join(', ');
+   audit.adjusted.push({name:actor.name,field:'identity',text:positive,reason:'nai5-light-iris-pupil-shading'});
+  }
+  if(negative){
+   actor.negativePrompt=negative;
+   audit.adjusted.push({name:actor.name,field:'negativePrompt',text:negative,reason:'nai5-light-iris-character-negative'});
+  }
+ }
+}
+function safeNai5NegativeFallback(parts,scene){
+ const characters=parts.characters||[],first=characters[0]?.negativePrompt;
+ const count=naiClearSubjectTagCount(scene);
+ // A global negative is only equivalent when every clear subject would
+ // receive the same character negative; otherwise skip the global fallback.
+ return first&&characters.every(c=>c.negativePrompt===first)&&(count===null||count<=characters.length)?first:'';
+}
+function validTargetAppearance(value,original='',targetService=''){
+   const text=clean(value);
+   if(!text||(targetService!=='nai5'&&text.length>600)||/[|<>\r\n{}\[\]]/.test(text)||/::|artist\s*:/i.test(text)||PromptValidation.hasUntranslatedText(text))return '';
+   const ages=s=>[...String(s).matchAll(/\b(\d{1,3})[ -](?:years?[ -]old|year[ -]old|y\.o\.)\b/gi)].map(m=>m[1]);
+   if(ages(original).some(age=>!ages(text).includes(age)))return '';
+   const marks=PromptAdapters.referenceFacts(original,'identity').filter(f=>f.kind!=='scale');
+   const supplied=PromptAdapters.referenceFacts(text,'identity');
+   if(marks.some(f=>!supplied.some(g=>f.kind===g.kind&&f.details.join(',')===g.details.join(','))))return '';
+   return text;
+ }
+// Target-local presentation may express facts more naturally, but never replace
+// missing registered facts. Compare visible short clauses, not whole DNA strings.
+const visibleFeature=/\b(?:hair|bangs|sidelocks|eyes?|irises?|lids?|brows?|nose|lips?|face|jaw|chin|cheeks?|shoulders?|hips?|waist|legs?|skin|build|figure|moles?|freckles?|scars?)\b/i;
+function appearanceFacts(text){
+ return PromptAdapters.splitTags(clean(text)).flatMap(clause=>{
+   if(/[{}\[\]]|::/.test(clause))return [clean(clause)];
+   return clause.split(/\s+(?:with|and)\s+(?=(?:[a-z-]+\s+){0,5}(?:bangs|sidelocks|lids?|brows?|nose|lips?|jaw|chin|cheeks?|shoulders?|hips?|waist|legs?|moles?|freckles?|scars?)\b)/i).map(clean);
+ }).filter(Boolean);
+}
+function factWords(text){
+ return clean(text).toLowerCase().replace(/\b(?:slender|slim)\b/g,'slim').replace(/\bgrey\b/g,'gray').replace(/\brounded\b/g,'round').replace(/\b(?:eyebrows?|brows?)\b/g,'brow').replace(/\b(?:eyelids?|lids?)\b/g,'lid').replace(/\b(?:figure|physique)\b/g,'build')
+  .match(/[a-z0-9]+/g)?.map(w=>w.replace(/^(eye|lip|shoulder|hip|leg|cheek|year|corner|mole)s$/,'$1')).filter(w=>!/^(?:a|an|the|her|his|their|with|and|of|is|are|in|on|has|have|character|womanly)$/.test(w))||[];
+}
+function containsFact(clause,fact){
+ if(!fact)return true;
+ if(/[\[\]{}]|::/.test(fact))return clause.toLowerCase().includes(fact.toLowerCase());
+ const tokens=factWords(fact),actual=new Set(factWords(clause));
+ if(tokens.length===2&&tokens[0]==='adult'&&/\b(?:\d{2,3}[- ]year|adult)\b/i.test(clause))return actual.has(tokens[1]);
+ return tokens.length>0&&tokens.every(word=>actual.has(word));
+}
+function naturallyContainsFact(narrative,fact){
+ if(/[\[\]{}]|::/.test(fact))return false;
+ const words=text=>factWords(text).map(w=>/^(?:sloping|sloped)$/.test(w)?'sloped':w);
+ const needle=words(fact).join(' '),haystack=words(narrative).join(' ');
+ return !!needle&&(' '+haystack+' ').includes(' '+needle+' ');
+}
+function incompatiblePresentation(candidate,source,targetService=''){
+ const ages=s=>[...String(s).matchAll(/\b(\d{1,3})[ -](?:years?[ -]old|year[ -]old|y\.o\.)\b/gi)].map(m=>m[1]);
+ const knownAges=ages(source);if(knownAges.length&&ages(candidate).some(age=>!knownAges.includes(age)))return true;
+ const marks=PromptAdapters.referenceFacts(source,'identity').filter(f=>f.kind!=='scale');
+ if(PromptAdapters.referenceFacts(candidate,'identity').some(f=>f.kind!=='scale'&&marks.some(g=>g.kind===f.kind)&&!marks.some(g=>g.kind===f.kind&&g.details.join(',')===f.details.join(','))))return true;
+ const conflictingPairs=[
+  [/\b(?:narrow|slim)[ -](?:[a-z-]+ ){0,2}shoulders?\b/i,/\b(?:broad|wide)[ -](?:[a-z-]+ ){0,2}shoulders?\b/i],
+  [/\b(?:broad|wide)[ -](?:[a-z-]+ ){0,2}shoulders?\b/i,/\b(?:narrow|slim)[ -](?:[a-z-]+ ){0,2}shoulders?\b/i],
+  [/\bslop(?:ed|ing)[ -]shoulders?\b/i,/\b(?:square|straight)[ -]shoulders?\b/i],
+  [/\b(?:square|straight)[ -]shoulders?\b/i,/\bslop(?:ed|ing)[ -]shoulders?\b/i],
+  [/\b(?:long narrow|narrow angular) face\b/i,/\b(?:wide|round|square) face\b/i],
+  [/\b(?:wide|round|square) face\b/i,/\b(?:long narrow|narrow angular) face\b/i],
+  [/\bnarrow (?:[a-z-]+ ){0,3}eyes?\b/i,/\b(?:wide|round) (?:[a-z-]+ ){0,2}eyes?\b/i],
+  [/\b(?:wide|round) (?:[a-z-]+ ){0,2}eyes?\b/i,/\bnarrow (?:[a-z-]+ ){0,3}eyes?\b/i],
+  [/\b(?:long|waist[- ]length) (?:[a-z-]+ ){0,3}hair\b/i,/\bshort (?:[a-z-]+ ){0,2}hair\b/i],
+  [/\bshort (?:[a-z-]+ ){0,2}hair\b/i,/\b(?:long|waist[- ]length) (?:[a-z-]+ ){0,3}hair\b/i],
+  [/\b(?:pale|fair) (?:[a-z-]+ ){0,2}skin\b/i,/\b(?:dark|tanned|tan) (?:[a-z-]+ ){0,2}skin\b/i],
+  [/\b(?:dark|tanned|tan) (?:[a-z-]+ ){0,2}skin\b/i,/\b(?:pale|fair) (?:[a-z-]+ ){0,2}skin\b/i]
+ ];
+ if(conflictingPairs.some(([from,to])=>from.test(source)&&to.test(candidate)&&!to.test(source)))return true;
+ // Only unambiguous colors directly associated with the same feature are compared.
+ // Compound/heterochromic colors and natural shading remain the text director's job.
+ const color='black|brown|blue|green|amber|hazel|gr[ae]y|red|blond[e]?|silver|white|pink|purple|violet|golden|auburn|chestnut';
+ for(const region of ['hair','eyes?']){
+  // V5 natural-language descriptions may reorder the components of a compound hue.
+  // Keep the whole compound for conflict checking; a different compound is not
+  // equivalent merely because its last component happens to match.
+  const compound=targetService==='nai5'?'(?:'+color+')(?:[-–](?:'+color+'))*':color;
+  const pattern=new RegExp('\\b('+compound+') (?:[a-z-]+ ){0,2}'+region+'\\b','gi');
+  const get=s=>[...new Set([...s.matchAll(pattern)].map(m=>{
+    const normalized=m[1].toLowerCase().replace(/grey/g,'gray');
+    return targetService==='nai5'?[...new Set(normalized.split(/[-–]/))].sort().join('-'):normalized;
+  }))];
+  const original=get(source),next=get(candidate);
+  if(original.length===1&&next.length===1&&original[0]!==next[0]&&!/heterochromia|streak|highlight|two[- ]tone|gradient/i.test(source)){
+    if(targetService!=='nai5')return true;
+    const a=original[0].split('-'),b=next[0].split('-');
+    // A partial description of one component is an omission; reconciliation
+    // will restore the full stable fact. Two different explicit palettes conflict.
+    if(!a.some(c=>b.includes(c))||(a.length>1&&b.length>1))return true;
+  }
+ }
+ return false;
+}
+function reconcilePresentation(presentation,stable,targetService=''){
+ const facts=appearanceFacts(stable),text=validTargetAppearance(presentation,'',targetService);
+ if(!text||incompatiblePresentation(text,stable,targetService)){
+   const canonical=[];
+   for(const clause of PromptAdapters.splitTags(stable).map(clean).filter(Boolean)){
+     if(!canonical.some(old=>containsFact(old,clause)))canonical.push(clause);
+   }
+   return {text:canonical.join(', '),status:'factual-fallback',protected:facts};
+ }
+ const clauses=PromptAdapters.splitTags(text).map(clean).filter(Boolean),protectedClauses=new Set();
+ for(const fact of facts){
+   const existing=clauses.find(clause=>containsFact(clause,fact)||(targetService==='nai5'&&naturallyContainsFact(clause,fact)));
+   if(existing){protectedClauses.add(existing);continue;}
+   // A combined natural sentence may contain the fact as a separate joined phrase.
+   if(targetService==='nai5'&&naturallyContainsFact(text,fact)){
+     // Recognize an existing ordered factual phrase across natural punctuation.
+     protectedClauses.add(fact);continue;
+   }
+   if(containsFact(text,fact)&&!visibleFeature.test(fact)){continue;}
+   // Complete a simple overlapping factual phrase in place (long face → long narrow face).
+   // Only exact shared words surrounding an anatomical anchor qualify.
+   const words=fact.match(/[a-z0-9-]+/gi)||[];
+   let completed=false;
+   if(words.length>=3&&visibleFeature.test(words.at(-1))&&!/[\[\]{}]|::|\b(?:not|without|no)\b/i.test(fact)){
+     for(let i=0;i<clauses.length;i++){
+       const clause=clauses[i];
+       const shared=words.filter(word=>new RegExp('\\b'+word+'\\b','i').test(clause));
+       if(shared.length<2||shared.length===words.length||shared.at(-1)!==words.at(-1))continue;
+       const pattern=new RegExp('\\b'+shared.join('\\s+')+'\\b','i');
+       if(!pattern.test(clause))continue;
+       const revised=clause.replace(pattern,fact);
+       protectedClauses.delete(clause);clauses[i]=revised;protectedClauses.add(revised);completed=true;break;
+     }
+   }
+   if(completed)continue;
+   // Otherwise retain only the omitted factual piece, not a copy of the entire DNA.
+   if(!clauses.some(clause=>containsFact(clause,fact)))clauses.push(fact);
+   protectedClauses.add(fact);
+ }
+ return {text:clauses.join(', '),status:'applied',protected:[...protectedClauses]};
+}
+ function compose(plan,style={},config={}){
   style=neutralBuiltinStyle(style);
   const cfg=settings(config),resolved=resolveFragments(normalizedPlan(plan));
   if((style.id||style.format||cfg.imageService==='nai5')&&!styleSupports(style,cfg.format,cfg.imageService))style={};
   const normalizePantyhose=cfg.format==='nai45'&&cfg.imageService!=='nai5';
   if(normalizePantyhose)resolved.scene=skinColoredPantyhose(resolved.scene);
-  const projection=Projection.project(resolved),body=BodyRelations.compile(projection.plan,cfg.format,projection.audit.crop),p=body.plan,positive=clean(style.positive);
+  const targetService=seedService(cfg);
+   // Preserve factual identity for eye detection; target-local visual wording is not DNA.
+   const factualProjection=Projection.project(resolved);
+   const photoTarget=isPhotorealDirect(cfg),oldNai=cfg.format==='nai45'&&cfg.imageService!=='nai5';
+   const targetAppearance=resolved.characters.map(actor=>{
+     const compatible=actor.portraitService===targetService||(!actor.portraitService&&photoTarget);
+     return compatible?validTargetAppearance(actor.portraitAppearance,oldNai?actor.identity:'',targetService):'';
+   });
+   const renderCharacters=resolved.characters.map((actor,index)=>{
+     const compatible=actor.portraitService===targetService||(!actor.portraitService&&photoTarget);
+     const local=targetAppearance[index];
+     return {...actor,portraitAppearance:compatible?actor.portraitAppearance:'',...(oldNai&&local?{identity:local}:{})};
+   });
+   const reconciliation=[];
+   const projection=Projection.project({...resolved,characters:renderCharacters}),body=BodyRelations.compile(projection.plan,cfg.format,projection.audit.crop),p=body.plan,positive=clean(style.positive);
+  const nai5EyeIdentities=factualProjection.plan.characters.map(actor=>actor.identity);
   const outfitContext={scene:p.scene,crop:projection.audit.crop,format:cfg.format,multipleActors:p.characters.length>1};
-  const group=cfg.format==='nai45'&&Math.max(p.characters.length,naiClearSubjectTagCount(p.scene)||0)>NAI_GROUP_DETAIL_THRESHOLD;
-  p.characters=p.characters.map(actor=>{
+  const group=oldNai&&cfg.format==='nai45'&&Math.max(p.characters.length,naiClearSubjectTagCount(p.scene)||0)>NAI_GROUP_DETAIL_THRESHOLD;
+  p.characters=p.characters.map((actor,index)=>{
     const visible=Wardrobe.forImage(actor,{...outfitContext,audit:projection.audit,includeEntries:!!actor.frameSelection?.outfit});
     const rawOutfit=frameOutfit(actor,visible,projection.audit);
     const outfit=normalizePantyhose?skinColoredPantyhose(rawOutfit):rawOutfit;
@@ -605,19 +837,43 @@ function compose(plan,style={},config={}){
     if(Object.hasOwn(actor.appearanceOverrides||{},'face')){delete face.noseLips;delete face.faceJaw;}
     const makeup=actor.frameMakeup;
     const finalIdentity=[...new Set([identity,...Object.values(face)].filter(Boolean))].join(', ');
-    return {...actor,
+    if(oldNai)return {...actor,
       identity:makeup?replaceMakeup(finalIdentity,projection.audit.faceOffFrame?'':makeup):finalIdentity,
       ...(makeup&&actor.portraitAppearance?{portraitAppearance:replaceMakeup(actor.portraitAppearance,projection.audit.faceOffFrame?'':makeup)}:{}),
       outfit};
+    const candidate=targetAppearance[index]?Projection.project({scene:p.scene,characters:[{...actor,identity:targetAppearance[index]}]}).plan.characters[0].identity:'';
+    const stable=makeup?replaceMakeup(finalIdentity,projection.audit.faceOffFrame?'':makeup):finalIdentity;
+    const desired=makeup?replaceMakeup(candidate,projection.audit.faceOffFrame?'':makeup):candidate;
+    const result=reconcilePresentation(desired,stable,targetService);
+    if(cfg.imageService==='nai5'){
+      const type=identity.match(/^(girl|boy|other)(?:,|$)/i)?.[1];
+      if(type){
+        const local=PromptAdapters.splitTags(result.text).map(clean).filter(clause=>clause.toLowerCase()!==type.toLowerCase()).join(', ');
+        result.text=BodyRelations.anchoredIdentity(local,type.toLowerCase());
+        result.protected=result.protected.filter(clause=>clause.toLowerCase()!==type.toLowerCase());
+      }
+    }
+    reconciliation[index]=result;
+    return {...actor,identity:photoTarget?stable:result.text,
+      portraitAppearance:photoTarget&&result.status==='applied'?result.text:'',
+      appearanceReconciled:photoTarget&&result.status==='applied',outfit};
   });
-  const protectedAppearance=p.characters.map(actor=>[...new Set([...[...Object.values(actor.appearanceOverrides||{}),...(!projection.audit.faceOffFrame&&actor.frameMakeup?[actor.frameMakeup]:[]),...(cfg.imageService==='nai5'?Object.values(nai5FaceSlots(actor.nai5Face)).filter(text=>actor.identity.includes(text)):[])].flatMap(value=>PromptAdapters.splitTags(clean(value)))].map(clean).filter(Boolean))]);
+  const protectedAppearance=p.characters.map((actor,index)=>[...new Set([...[...Object.values(actor.appearanceOverrides||{}),...(!projection.audit.faceOffFrame&&actor.frameMakeup?[actor.frameMakeup]:[]),...(!oldNai&&actor.registrationDNA?(photoTarget?appearanceFacts(actor.identity):reconciliation[index]?.protected||[]):[]),...(cfg.imageService==='nai5'?Object.values(nai5FaceSlots(actor.nai5Face)).filter(text=>actor.identity.includes(text)):[])].flatMap(value=>PromptAdapters.splitTags(clean(value)))].map(clean).filter(Boolean))]);
   const options={};if(cfg.ratio!=='api')options.aspectRatio=cfg.ratio;if(cfg.imageService==='official'){for(const k of ['width','height'])if(!Number.isInteger(cfg[k])||cfg[k]<64||cfg[k]>2048||cfg[k]%64)throw Error('宽高须为64–2048之间的64倍数');if(cfg.width*cfg.height>3145728)throw Error('尺寸总像素超出限制');delete options.aspectRatio;options.extraBody={width:cfg.width,height:cfg.height};}
   if(style.useNegative&&clean(style.negative))options.negativePrompt=clean(style.negative);
   const languageAudit=PromptValidation.validate(p,style);
+   if(targetService!=='nai45'||resolved.characters.some(actor=>actor.portraitService==='nai45')){
+     languageAudit.targetAppearance={targetService,characters:resolved.characters.map((actor,index)=>({
+       name:actor.name,form:actor.form,status:oldNai?(targetAppearance[index]?'applied':'factual-fallback'):(reconciliation[index]?.status||'factual-fallback')
+     }))};
+   }
+  const projectedIdentities=factualProjection.plan.characters.map(actor=>actor.identity);
   for(const actor of p.characters){
     const reference=clean(actor.referenceCharacter).replace(/[<>|{}\[\]:;,，；]/g,' ').replace(/\s+/g,' ').trim();
-    if(reference)actor.identity=[actor.identity,reference].filter(Boolean).join(', ');
+    if(reference){actor.identity=[actor.identity,reference].filter(Boolean).join(', ');if(!oldNai&&photoTarget&&actor.appearanceReconciled&&!actor.portraitAppearance.includes(reference))actor.portraitAppearance=[actor.portraitAppearance,reference].filter(Boolean).join(', ');}
   }
+  addNai45EyeHighlights(p,{...style,positive},cfg,projection.audit,projectedIdentities);
+  addNai5EyeCorrection(p,{...style,positive},cfg,projection.audit,nai5EyeIdentities);
   const seedream=isPhotorealDirect(cfg);
   const nai5=cfg.imageService==='nai5';
   const composed=PromptAdapters.compile(p,{...style,positive},cfg.format,{seedream,nai5,photoModel:cfg.imageService==='gpt-image'?'gpt-image':seedream?'seedream':null,photoCrop:projection.audit.crop}),prompt=composed.prompt;
@@ -635,7 +891,8 @@ function compose(plan,style={},config={}){
   let requestedSeed=null;
   if(cfg.seedFixed){requestedSeed=seedValue(cfg.seedValue,cfg.format);options.extraBody={...(options.extraBody||{}),seed:requestedSeed};}
   else if(cfg.format==='nai45'){requestedSeed=Math.floor(Math.random()*4294967296);options.extraBody={...(options.extraBody||{}),seed:requestedSeed};}
-  return {prompt,options,renderedScene:composed.renderedScene??p.scene,scaleAudit:body.audit,renderAudit:projection.audit,languageAudit,budgetAudit:composed.budgetAudit||null,protectedAppearance,requestedSeed,fixedSeed:!!cfg.seedFixed,characters:composed.sections.characters.map(c=>({name:c.name,form:c.form,identity:c.identity,outfit:c.outfit,...(c.relation?{relation:c.relation}:{})})),sections:composed.sections,syntax:composed.syntax,format:cfg.format};
+  const nai5NegativeFallback=nai5?safeNai5NegativeFallback(composed.sections,p.scene):'';
+  return {prompt,options,...(nai5NegativeFallback?{nai5NegativeFallback}:{}),renderedScene:composed.renderedScene??p.scene,scaleAudit:body.audit,renderAudit:projection.audit,languageAudit,budgetAudit:composed.budgetAudit||null,protectedAppearance,requestedSeed,fixedSeed:!!cfg.seedFixed,characters:composed.sections.characters.map(c=>({name:c.name,form:c.form,identity:c.identity,outfit:c.outfit,...(c.relation?{relation:c.relation}:{})})),sections:composed.sections,syntax:composed.syntax,format:cfg.format};
 }
 function applyFrameCompression(compiled,style,raw,inputFingerprint){
  const result=PromptAdapters.applyFrameCompression(compiled,style,raw);
@@ -670,6 +927,20 @@ function confirmedSeed(result){
   }return null;
 }
 const frameSelectionInstruction='按本帧标记需要强调的外貌和衣着。只标记实际入镜、能区分人物、影响当前状态或玩家明确要求的细节。近景、全身和局部镜头遵循同一原则。场景只引用定位人物或讲清动作所需的外貌和衣着，其余细节放在各自人物栏。appearance 填已有登记DNA或本轮外貌的槽名，只有「外貌」文本时可逐字引用其中的逗号分隔短语。outfit 逐字引用当前可见装备的 name，衣着状态仍由完整装备快照继承。该选择只作辅助，不替代登记DNA或装备状态；未选中或空数组不代表删除可见人物特征、不穿衣物或清空主衣物。无法确认时省略该字段。';
+// Rough allocation before writing the frame; the existing dispatch audit still
+// decides whether compression is needed. No per-character or per-scene ceiling.
+function nai5PlanningInstruction(style,config={imageService:'nai5',format:'nai45'}){
+ if(config.imageService!=='nai5')return '';
+ const known=style!==undefined&&style!==null;
+ const active=neutralBuiltinStyle(style||{});
+ const positive=styleSupports(active,config.format,'nai5')?clean(active.positive):'';
+ const estimate=known?Budget.nai5Risk({base:positive,characters:[]}).estimate:200;
+ const rounded=Math.ceil(estimate/25)*25;
+ const remaining=Math.max(0,1471-rounded);
+ const planned=Math.max(0,Math.floor((remaining-75)/50)*50);
+ const budget='【NAI 5 软预算】Full 正面提示词按约1471的估算预算处理（不是精确分词）。'+(known?'当前所选画风约占 '+rounded+' Token，剩余约 '+remaining+' Token。':'当前画风占用未确定，暂预留约 '+rounded+' Token。');
+ return budget+(planned>=100?'在开始设计本帧时，以约 '+planned+' Token 作为 Scene 与全部独立角色栏（含外貌、衣装和关系）合计的预规划目标，给实际拼装留适量余量。':'画风占用较大，剩余空间有限；先规划必要的 Scene、人物辨识事实、衣装和动作关系，保持玩家要求，不强行追求不可实现的余量。')+' 先确定镜头与清晰主体，按当前画面复杂度整体分配预算；没有固定分栏上限，不盲目填满或堆词。优先完整表达剧情事实、辨识特征、关键动作和可见环境，省略重复及无关细节。目标是尽量在预算内一次完成自然画面表达，不先任意扩写后再依赖压缩；若仍超限，沿用现有整体估算及压缩兜底，不拦截生图。';
+}
 function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
   const cfg=settings(request.config);if(cfg.imageService==='seedream')cfg.ratio=cfg.seedreamRatio;else if(cfg.imageService==='gpt-image')cfg.ratio=cfg.gptImageRatio;
   const registered=(profiles||[]).map(({avatar,...profile})=>({...profile,identity:Wardrobe.sceneProp.test(profile.identity)?withoutScenePropsIdentity(profile.identity):profile.identity,registrationDNA:withoutScenePropsDNA(profile.registrationDNA)||undefined})),character=request.kind==='character_intro',story=!!clean(request.storyInput);
@@ -684,7 +955,7 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
     :staticStory?{...ruleCatalog,requestBoundary:clean(request.request)?'按玩家画面要求设计一张独立静帧，已知人物资料可用于保持一致。':automaticStill}
     :ruleCatalog;
   const seedream=isPhotorealDirect(cfg);
-  const catalog=seedream?{...selectedCatalog,genericFormat:selectedCatalog.genericFormat+' 用完整自然英文写单帧。所选画风和玩家明确指定的媒介决定视觉表现；人物审美建议适配该画风。插画、动漫等风格沿用角色辨识特征、体型、服装和镜头关系，并以所选媒介的方式表现。Scene 先写景别和镜头视角，再按画面左右及前后写人物站位，以家具或道具作为参照。每个动作紧跟对应人物，必要时写明哪只手、接触点和重心支撑。画面左右以观众视角为准，人物肢体左右以本人为准。人物栏保留登记的脸型、眼睛、发型、辨识特征与体型，服装按当前剧情。画面只写当前镜头可见的动作，不补写后续动作。双人动作优先写一帧可辨认的空间关系：先区分前后和左右，再以姓名分别写身体朝向、手脚归属和支撑，明确谁的哪只手接触哪一个对象。只保留会影响读图的接触和遮挡，不凭空补画画外肢体。若机位令关键动作被遮住，先调整机位；仍不清楚才用足以交代动作的更宽景别。画面要求保留明确的镜头、服装与动作优先。 人物审美默认采用高品质商业人像的选角标准：成年女性精致漂亮、五官协调且有神，体态优美并保有设定的曲线；成年男性按年龄和气质呈现清秀、英俊或成熟魅力。画面中的长相和身材都以该角色经过审美设计的版本呈现，已有档案的角色也按此处理。保留独有五官标记、年龄感、发型、肤色及体型倾向，并将这些特征组织成更漂亮协调的五官比例、身体线条和体态。例如高挑丰满应体现挺拔、匀称且富有曲线，词义不得扩大成臃肿或统一成纤瘦模特。明确指定的特殊体型与外貌仍要可辨识。审美化只作用于本轮画面，不能写回角色档案。镜头未指定时选能交代动作和关系、同时让可见的脸和体态好看的机位；避免无叙事必要的极端广角或遮脸。夜景保留现场氛围，可用符合场景的柔和补光。玩家明确指定的景别、朝向、站位、衣着和动作优先。'}:selectedCatalog;
+  const catalog=seedream?{...selectedCatalog,genericFormat:selectedCatalog.genericFormat+' 用完整自然英文写单帧。所选画风和玩家明确指定的媒介决定视觉表现；人物审美建议适配该画风。插画、动漫等风格沿用角色辨识特征、体型、服装和镜头关系，并以所选媒介的方式表现。Scene 先写景别和镜头视角，再按画面左右及前后写人物站位，以家具或道具作为参照。每个动作紧跟对应人物，必要时写明哪只手、接触点和重心支撑。画面左右以观众视角为准，人物肢体左右以本人为准。人物栏保留登记的脸型、眼睛、发型、辨识特征与体型，服装按当前剧情。画面只写当前镜头可见的动作，不补写后续动作。双人动作优先写一帧可辨认的空间关系：先区分前后和左右，再以姓名分别写身体朝向、手脚归属和支撑，明确谁的哪只手接触哪一个对象。只保留会影响读图的接触和遮挡，不凭空补画画外肢体。若机位令关键动作被遮住，先调整机位；仍不清楚才用足以交代动作的更宽景别。画面要求保留明确的镜头、服装与动作优先。 人物审美依据原有角色身份、年龄、个性、情境和所选画风进行具体而协调的角色设计，美貌设定保有漂亮、有神的五官与自然体态；不同人物的气质、表情与身形按各自事实呈现，不根据性别、职业或性格套统一的商业人像模板。已有档案的角色也按此处理。保留独有五官标记、年龄感、发型、肤色及体型倾向，并将这些特征组织成更漂亮协调的五官比例、身体线条和体态。例如高挑丰满应体现挺拔、匀称且富有曲线，词义不得扩大成臃肿或统一成纤瘦模特。明确指定的特殊体型与外貌仍要可辨识。审美化只作用于本轮画面，不能写回角色档案。镜头未指定时选能交代动作和关系、同时让可见的脸和体态好看的机位；避免无叙事必要的极端广角或遮脸。夜景保留现场氛围，可用符合场景的柔和补光。玩家明确指定的景别、朝向、站位、衣着和动作优先。'}:selectedCatalog;
   const ruleLayers=RuleCompiler.compileRuleLayers({...request,config:cfg},catalog||{},{castLimit:cast?.limit});
   const isAdultLayer=layer=>RuleCompiler.ADULT_KEYS.some(key=>layer.name.endsWith('-'+key));
   const earlyRuleText=ruleLayers.filter(layer=>!isAdultLayer(layer)).map(layer=>layer.text).join('\n\n');
@@ -696,7 +967,7 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
       : '本轮明确要求 '+cast.target+' 位清晰主体同框。采用能容纳全员和读清主要动作的最小景别，保留明确指定的机位。'
     : cfg.shot==='full'
     ? '本轮镜头范围：全身。没有玩家明确指定局部或近景裁切时，Scene必须以 full-body shot、head-to-toe framing 明确取景，主要人物从头到脚完整入画，头顶和双脚都在画面内。不得用 medium shot、portrait、waist-up 或近景代替。人物仍占据主要画面。'
-     : '本轮镜头范围：近景优先。按动作焦点选择最小可读区域，优先选择腰部以上或关键局部，身高差、体型差和普通站位用头肩高度、视线与同框参照表现，不能因此改成全身。明确要求全身时按指定构图。若关键动作确实依赖同一帧看清从头到脚的姿势、足部落点与上身动作的配合，或无法用局部镜头交代的完整身体关系，才选全身；否则保留能看懂动作的最近景别。脸只在动作或情绪需要时入画。室外、广场、旷野、大厅等开阔地点只说明所在空间；除非玩家明确要展示全景，或主要动作确实需要交代远近位置，否则保持主体占据画面主要面积。人物半身近景在 Scene 开头同时写 medium close-up 和 waist-up framing，局部镜头则写明确的部位与裁切。选定一个景别，后面不再加 wide shot、establishing shot、panoramic view 或 distant subject 等互相冲突的构图词。不要用含糊的 medium distance 代替人物裁切；如有远景物体，写明它在背景中的位置，不改变人物的取景。已有地点时在当前画幅内用一处具体可见环境线索及实际光线交代地点，可放在虚化背景中，不要改成空白背景。先调整相机机位和朝向；主动作仍看不清时，只扩大到读懂主要动作所需的最小范围。';
+     : '本轮镜头范围：近景优先。按动作焦点选择最小可读区域，优先选择腰部以上或关键局部，保持已知身高、体型及合理站位和透视，不因差异改成全身。明确要求全身时按指定构图。若关键动作确实依赖同一帧看清从头到脚的姿势、足部落点与上身动作的配合，或无法用局部镜头交代的完整身体关系，才选全身；否则保留能看懂动作的最近景别。脸只在动作或情绪需要时入画。室外、广场、旷野、大厅等开阔地点只说明所在空间；除非玩家明确要展示全景，或主要动作确实需要交代远近位置，否则保持主体占据画面主要面积。人物半身近景在 Scene 开头同时写 medium close-up 和 waist-up framing，局部镜头则写明确的部位与裁切。选定一个景别，后面不再加 wide shot、establishing shot、panoramic view 或 distant subject 等互相冲突的构图词。不要用含糊的 medium distance 代替人物裁切；如有远景物体，写明它在背景中的位置，不改变人物的取景。已有地点时在当前画幅内用一处具体可见环境线索及实际光线交代地点，可放在虚化背景中，不要改成空白背景。先调整相机机位和朝向；主动作仍看不清时，只扩大到读懂主要动作所需的最小范围。';
   const texts=[
     '【Aozora导演 · 本轮任务】',
     savedReply?'为已保存回复新增画面：先按要求确定采用正文选景或独立画面，再安排镜头，只输出视觉块。':visualOnly?'从已完成的本轮内容选一个画面，只输出视觉块。':nextTurn?'先结合上下文和玩家要求定下一帧，先输出画面块，再写正文。':staticFrame?'先确定静帧，输出视觉块，再在块外写同一画面的中文正文。':(story&&!character?'先结合上文和玩家要求确定要画的定格，再围绕同一幕写正文。':'按本轮要求输出画面方案。'),
@@ -706,17 +977,18 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
     '玩家本轮画面要求：'+(clean(request.request)||(character?'未指定；根据目标人物设定设计':staticStory?'未指定，由导演选景':'未指定；从本轮实际剧情中选最值得画的一个瞬间')),
     savedReply?'正文选景只使用本次要求与已保存回复中的实际事件；玩家指定的具体画面未在正文出现时允许独立画面，但不得写回正文或剧情状态。':visualOnly?'只使用本轮画面要求与下方已保存回复中的剧情事实。':story?(character?'本轮有剧情：人物图遵守剧情事实，不因正文有其他角色就让其入镜；正文自然衔接。':nextTurn?'正文让定格中的动作和当时状态自然发生，之后可以继续剧情。':'本轮有剧情：确定的画面应真实出现在正文中。正文允许继续叙事，但图片只取一个瞬间。'):'本轮无剧情行动：只设计静态画面，不推进事件、关系或时间，不增加对白或变量变更。',
     '【画面、身份与服装原则】',
+    ...(cfg.imageService==='nai5'?[nai5PlanningInstruction(request.style,cfg)]:[]),
     earlyRuleText,
     PhysicalState.scaleInstruction(request.physicalState),
     PhysicalState.makeupInstruction(request.physicalState),
-    '两位参与者有已知体型差且当前镜头可见时，在 Scene 中写清谁更宽厚或更纤细，并用一处同框的肩、躯干或肢体对比表现；沿用玩家指定的取景。',
+    '保持每位人物实际身高、骨架及体型设定，丰满不等于宽肩；只有玩家明确要求或当前事件确实需要且差异可见时，才在 Scene 中简短交代一次真实的相对关系。',
     DNA.instruction,
     ...(character&&clean(request.referenceCharacter)?['玩家指定的外观参考（作品名与角色名）：'+JSON.stringify(clean(request.referenceCharacter)),'用它理解人物外观，玩家明确要求的外观变化优先。']:[]),
     '【本轮有效的已登记人物】',
     JSON.stringify(registered),
     '【本轮摄影机取景设置】',
     framingInstruction,
-    '选定镜头时同时处理身高和体型差：先确定当前动作必须看见的最小画幅，再用该画幅内可见的头肩高低、视线和上身宽窄交代差异。要求近景时优先让两人处在可比较的景深，在 Scene 开头写 medium close-up, waist-up framing，然后直接写明谁的肩线更高或谁抬眼看向谁。身高或体型对比本身不构成改为中景、全身或远景的理由。确实需要看到全身动作、或玩家明确指定全身时，正常使用对应镜头。',
+    '选定镜头以当前动作与玩家明确要求为依据，人物按实际姿势、站位和合理透视呈现。身高或体型差本身不要求对比构图，也不是扩大景别的理由。确实需要看全身动作、或玩家明确指定全身时，使用对应镜头。',
     '玩家明确指定的机位、景别、只拍的身体部位、不露脸要求和入镜人物优先。脸不是默认必须入画。明确要求身体局部时，Scene开头写清局部裁切边界，只描述实际可见部位；不为身份辨认、脸部DNA或近景偏好向上扩大到头脸。',
     cfg.directorFrame
       ? '本轮实际出图尺寸：'+cfg.directorFrame.width+' × '+cfg.directorFrame.height+' 像素（'+(cfg.directorFrame.width===cfg.directorFrame.height?'方图':cfg.directorFrame.width>cfg.directorFrame.height?'横图':'竖图')+'）。按此画幅安排构图，保留玩家指定的画面内容。'
@@ -739,16 +1011,19 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
   }
   const shotExample=cfg.shot==='full'?'full-body shot, head-to-toe framing':'medium close-up, waist-up framing';
   const exampleScene=shotExample+(cfg.format==='nai45'?', 1girl':'')+', soft window light, a woman turns toward the window';
-  const example=['<ad-visual id="protocol">','场景：'+exampleScene,...(staticFrame?['描述：她在窗边回过头。']:[]),'人物：'+(character?'目标人物姓名':'角色姓名'),...(seedream?['画面外形：An elegant adult woman with a short black bob, expressive eyes and a poised silhouette.']:[]),...(character?['登记DNA：{"schema":1,"slots":{"typeAge":"adult woman","hair":"short black hair","eyes":"brown eyes"}}']:[]),'</ad-visual>',...(staticFrame?['','【静态画面】她在柔和的窗光里回过头。']:[])].join('\n');
+  const example=['<ad-visual id="protocol">','场景：'+exampleScene,...(staticFrame?['描述：她在窗边回过头。']:[]),'人物：'+(character?'目标人物姓名':'角色姓名'),...(seedream||seedService(cfg)!=='nai45'?['画面外形：An elegant adult woman with a short black bob, expressive eyes and a poised silhouette.']:[]),...(character?['登记DNA：{"schema":1,"slots":{"typeAge":"adult woman","hair":"short black hair","eyes":"brown eyes"}}']:[]),'</ad-visual>',...(staticFrame?['','【静态画面】她在柔和的窗光里回过头。']:[])].join('\n');
   texts.push('【画面输出】'+(!visualOnly?'先写一个 ':'写一个 ')+'<ad-visual> 块，只必填一行英文场景。'+'每位需要独立画出外貌或服装的清晰主体另写一行「人物：姓名」，紧接该人物的可选字段。画外参与者只在场景写真实可见的局部。以下示例只展示格式，请按本轮实际构图填写。');
   texts.push(example);
-  if(seedream)texts.push('Seedream 画面外形字段仅写在同一个 <ad-visual> 块内。每位清晰入镜的成年主体在自己的「人物：姓名」下面写一行「画面外形：」，用一两句具体自然英文。这个字段不进入正文，不输出本条规则的标题或独立外形段落。把档案与本轮真实生效的外貌作为设计依据，直接描述最终要画出的、好看而有辨识度的人。把宽泛人设落实成一眼好看的具体人物：有整体美感的脸部轮廓与五官比例、有神的眼睛、协调而有辨识度的身形。设定较丰满，就让丰满成为优美轮廓的一部分，保留画面可见的体量和比例；高挑与丰满可以同时成立。把未指定的细节组织成理想化的角色设计。镜头与灯光按本轮场景决定，画风无固定色温。同一角色的脸型、眼型、下颌线和独有标记，以已确认特征作固定依据，换镜头时只改变朝向、光线或表情。保留玩家明确指定的外貌背景、发色、年龄感和体型差异，只描写本镜头看得见的部位。这一栏是本轮成图的外形设计，避免罗列原始标签后追加美化指令，也不写进角色档案。');
+  if(!seedream&&seedService(cfg)!=='nai45')texts.push(RuleCompiler.targetAppearanceRule(seedService(cfg)));
+   if(seedream)texts.push('Seedream 画面外形字段仅写在同一个 <ad-visual> 块内。每位清晰入镜的成年主体在自己的「人物：姓名」下面写一行「画面外形：」，用一两句具体自然英文。这个字段不进入正文，不输出本条规则的标题或独立外形段落。把档案与本轮真实生效的外貌作为设计依据，直接描述最终要画出的、好看而有辨识度的人。把宽泛人设落实成一眼好看的具体人物：有整体美感的脸部轮廓与五官比例、有神的眼睛、协调而有辨识度的身形。设定较丰满，就让丰满成为优美轮廓的一部分，保留画面可见的体量和比例；高挑与丰满可以同时成立。把未指定的细节组织成理想化的角色设计。镜头与灯光按本轮场景决定，画风无固定色温。同一角色的脸型、眼型、下颌线和独有标记，以已确认特征作固定依据，换镜头时只改变朝向、光线或表情。完整继承本帧可见的稳定身份特征及当前明确覆盖，保留玩家明确指定的外貌背景、发色、年龄感和体型差异，只描写本镜头看得见的部位。短暂审美表达不替换稳定事实。这一栏是本轮成图的外形设计，按人物实际气质和情境体现辨识度，避免固定面孔或罗列原始标签后追加美化指令；只写人物外貌，衣着按装备栏保持，不写进角色档案。');
   texts.push('【容错与预算目的】用简洁英文保留玩家要求、关键动作和本帧状态。省略重复词和无关背景。');
   texts.push('【Aozora数据格式边界】程序数据只写在各自完整闭合的专用标签中：画面使用 <ad-visual>...</ad-visual>，衣着更新使用 <ad-wardrobe>...</ad-wardrobe>，身体设定更新使用 <ad-physical-state>...</ad-physical-state>。按本任务要求输出适用的数据块，不额外增加块。每块独立且只出现一次，不互相嵌套，不放入Markdown代码围栏或其他插件标签内；JSON必须完整且可解析。关闭标签后才能继续正文或其他附加结构。不要只输出裸的“【画面】”“场景：”或人物字段代替完整画面块，不把正文或其他附加结构包进Aozora数据块。');
   if(savedReply)texts.push('【导演记录与正文边界】判定与构思在内部完成，不向正文输出成人判定、规则核对、思考过程、剧情提纲或选景说明。只将已确定的方案结果记在同一个 <ad-visual> 内、场景行之后及人物行之前：本轮事件：正文选景时一句话概括对应事件，独立画面时注明“独立画面，非正文事件”；选定瞬间：一句话说明本图所取的具体一瞬；镜头安排：一句话说明最终机位、景别及裁切。每项只写简短结果，不写分析步骤、比较过程或 Gate 的 PASS/FAIL。三项仅供生成记录中的导演方案查看，不是正文，不进入生图提示词；不新增协议块。关闭视觉块后结束，不输出或修改正文。');
-  if(isSeedream(cfg))texts.push('Seedream 体态：对已设定丰满、结实或肩背宽的角色，画面外形先写入镜的具体体型特征，再写好看的线条和姿态。高挑和丰满是两个同时成立的特征，人物的精致感由姿态、机位、光线和衣料表现，不通过缩小原有体量获得。镜头裁掉的部位保持画外。');
-  if(story)texts.push('【Scene 分工】一行只写这张图需要的镜头与裁切、主体动作和彼此位置、必要道具或环境线索。正文已明确地点且当前画幅看得见环境时，保留至少一个具体场所线索和已知主光；近景可把线索放在虚化背景中，用简短背景从句写出场所，重点仍是当前主体与裁切。明确纯色背景、极限特写及不可见环境按原要求。该线索与关键动作一起保留在精简后的 Scene。同一个可见事实只写一次。已登记外貌由人物栏继承；本帧发型等外貌变化交给「本轮外貌」，静态衣着及其变化交给「装备」。衣物、头发或道具本身参与动作时，Scene 只写动作及其必要对象，把颜色、款式等归回对应人物栏。「关系」只补 Scene 未交代且需要指定归属的姿态。省略审美修饰、次要环境和相邻时刻。');
-  if(cfg.format==='nai45')texts.push('【NAI 软预算】整份正面提示词建议约512以内（英文词数 ×1.80 粗估），包含画风词和全部人物外貌、装备。'+(story?'给人物栏留空间，普通 Scene 写约55至75个英文词；复杂定格可写长一些，优先保留玩家指定的取景、动作和可见关系。':'用简短英文保留关键可见事实。')+'超出预算仍可出图。');
+  if(isSeedream(cfg))texts.push('Seedream 体态：对已设定丰满、结实或肩背宽的角色，画面外形先写入镜的具体体型特征，再写好看的线条和姿态。高挑和丰满是两个同时成立的特征，人物的精致感由姿态、机位、光线和衣料表现，不通过缩小原有体量获得。镜头裁掉的部位保持画外；丰满或高挑不据此推断肩宽，保留独立的肩线与骨架设定。');
+  if(story&&cfg.imageService==='nai5')texts.push('【Scene 分工】用自然英文描述同一帧的视觉组织：准确人数和镜头、人物的动作及位置关系、可见环境和关键物件、光线如何作用于人物或物体。场景内容服从实际剧情和明确裁切；根据场合决定细节，不机械追求短句或固定美术模板。已登记的外貌由「画面外形」结合当前可见档案表现，静态衣物交给装备栏；Scene 只承载外貌、衣物或道具直接参与画面关系所必需的信息，不重复人物档案。「关系」仅补需要绑定且 Scene 未交代的姿态。画风由程序应用。');
+  else if(story)texts.push('【Scene 分工】一行只写这张图需要的镜头与裁切、主体动作和彼此位置、必要道具或环境线索。正文已明确地点且当前画幅看得见环境时，保留至少一个具体场所线索和已知主光；近景可把线索放在虚化背景中，用简短背景从句写出场所，重点仍是当前主体与裁切。明确纯色背景、极限特写及不可见环境按原要求。该线索与关键动作一起保留在精简后的 Scene。同一个可见事实只写一次。已登记外貌由人物栏继承；本帧发型等外貌变化交给「本轮外貌」，静态衣着及其变化交给「装备」。衣物、头发或道具本身参与动作时，Scene 只写动作及其必要对象，把颜色、款式等归回对应人物栏。「关系」只补 Scene 未交代且需要指定归属的姿态。省略次要环境和相邻时刻。'+(seedService(cfg)==='nai45'?'省略额外审美修饰，由画风决定。':'用具体可见的构图、光色、物件布局体现通用审美；不重复画风词。'));
+  if(cfg.format==='nai45'&&cfg.imageService!=='nai5')texts.push('【NAI 软预算】整份正面提示词建议约512以内（英文词数 ×1.80 粗估），包含画风词和全部人物外貌、装备。'+(story?'给人物栏留空间，普通 Scene 写约55至75个英文词；复杂定格可写长一些，优先保留玩家指定的取景、动作和可见关系。':'用简短英文保留关键可见事实。')+ '超出预算仍可出图。');
+
   if(nextTurn)texts.push('人物栏按需填写：非默认形态写「形态」；未登记人物写英文「外貌」，已登记人物的临时发型等变化必须写在「本轮外貌」一行，使用 JSON 对象，例如 本轮外貌：{"hair":"dark brown hair in a high ponytail"}。保留未变的发色；旧刘海或碎发本帧已不适用时写 "hairDetail":""。汗水、红晕等反应写进 Scene。「装备」只列定格当下相对开场变化或首次确定的部位；省略则沿用，明确脱空用 []。多人动作需要绑定时，用「关系」写英文短语。');
   else texts.push('「形态」仅在非默认形态时填写。已登记人物按姓名/别名及形态继承外貌。剧情中的未登记人物用「外貌」写已知英文特征。对话中临时改变的发型、发色等，只要在本轮所选画面里已经实际生效，就必须用「本轮外貌」覆盖对应槽位，例如 {"hair":"short black bob"}；该覆盖只影响当前画面，不改正式人物档案。不要把愿望、计划或未来变化当成已生效外貌。稳定特征确实改变时也用「本轮外貌」JSON表达当前值。 在「装备」写这幅画面描写结束时的穿着，列出该时点相对本轮开场已变化或首次确认的部位，例如 装备：{"TOP":[{"name":"white blouse"}],"FULL":[]}。整部位脱空必须写 []，省略表示沿用开场。外层脱下后，原本遮住而现在可见的衣物也要更新为可见。需要独立说明某人的姿态时，可用「关系」填英文短语。');
   if(!character)texts.push('已登记人物以档案为外貌基准。本轮剧情已发生或玩家明确指定在本图生效的发型优先，必须覆盖对应槽。历史正文里的过时外貌不写进 Scene 或「本轮外貌」。临时外貌变化只影响本轮；玩家明确设为长期基准的身高、体型或双人固定尺度关系，通过持久身体设定同步保存。');
@@ -786,6 +1061,7 @@ function generationRecord(record,image,detail=false,events=[]){
  const positive=body?.input??body?.prompt??(wire?.input||transport?.prompt||image.prompt||'');
  const negative=body?.parameters?.negative_prompt??body?.negative_prompt??body?.nai?.negative_prompt??wire?.v4NegativePrompt?.caption?.base_caption??transport?.negativePrompt??image.options?.negativePrompt??'';
  const captions=nativeCaptions?(body?.parameters?.v4_prompt?.caption?.char_captions||wire?.v4Prompt?.caption?.char_captions||[]):[];
+ const negativeCaptions=nativeCaptions?(body?.parameters?.v4_negative_prompt?.caption?.char_captions||wire?.v4NegativePrompt?.caption?.char_captions||[]):[];
  const plan=image.plan||record.plan;
  const directorPlan=plan?{
   scene:plan.scene,description:plan.description||'',
@@ -793,7 +1069,7 @@ function generationRecord(record,image,detail=false,events=[]){
   ...(VisualProtocol.directorSummary(plan.directorSummary)?{directorSummary:VisualProtocol.directorSummary(plan.directorSummary)}:{}),
   characters:(plan.characters||[]).map(({name,form,identity,relation,equipment})=>({name,form,identity,relation,equipment:Wardrobe.compactEquipment(equipment||{})}))
  }:null;
- const simplified={directorPlan,finalPrompt:{positive,negative,...(captions.length?{characters:captions.map(({char_caption})=>char_caption)}:{})}};
+ const simplified={directorPlan,finalPrompt:{positive,negative,...(captions.length?{characters:captions.map(({char_caption})=>char_caption)}:{}),...(negativeCaptions.some(c=>c.char_caption)?{characterNegatives:negativeCaptions.map(({char_caption})=>char_caption||'')}:{})}};
  if(!detail)return simplified;
  // Fields tied to this image stay valid when a later reroll updates the parent record.
  const context=image.directorContext;
@@ -815,7 +1091,7 @@ function generationRecord(record,image,detail=false,events=[]){
  });
 }
 function staticCaption(request,plan={}){const label=clean(plan.description)||clean(request.request)||(request.kind==='character_intro'?clean(request.targetName)+' · '+(clean(request.targetForm)||'默认形态'):'由导演选择当前画面');return '【静态画面】'+escapeHtml(label);}
-const Core={reuseRegisteredIdentity,withoutScenePropsDNA,resolveFragments,stripSeedreamAppearanceLeak,VERSION,DEFAULTS,HAMUBOX_MODELS,HAMUBOX_DEFAULT,seedreamSize,SEEDREAM_QUICK_SIZES,GPT_IMAGE_SIZES,GPT_IMAGE_OFFICIAL_ENDPOINT,IMAGE_CONNECTION_PRESETS,gptImageLegacyModel,gptImageSize,isSeedream,isPhotorealDirect,styleFormat,styleMatches,styleSupports,STYLE_FORMAT_LABELS,clean,id,fingerprint,settings,imageServiceMode,supportsNaiImageEdit,supportsReferenceEdit,supportsTextImageEdit,hasMotionOrigin,seedService,imageSeedService,imageServiceChange,favoriteSeedService,seedValue,normalizedPlan,naiClearSubjectTagCount,validateCastLimit,cleanDirectorInput,inputMarker,parseVisual,readSaved,readableBlock,referenceBlock,storyText,escapeHtml,compose,confirmedSeed,buildInstruction,applyShotPreference,staticCaption,generationRecord,redactRecord};
+const Core={validTargetAppearance,reuseRegisteredIdentity,withoutScenePropsDNA,resolveFragments,stripSeedreamAppearanceLeak,VERSION,DEFAULTS,HAMUBOX_MODELS,HAMUBOX_DEFAULT,seedreamSize,SEEDREAM_QUICK_SIZES,GPT_IMAGE_SIZES,GPT_IMAGE_OFFICIAL_ENDPOINT,IMAGE_CONNECTION_PRESETS,gptImageLegacyModel,gptImageSize,isSeedream,isPhotorealDirect,styleFormat,styleMatches,styleSupports,STYLE_FORMAT_LABELS,clean,id,fingerprint,settings,imageServiceMode,supportsNaiImageEdit,supportsReferenceEdit,supportsTextImageEdit,hasMotionOrigin,seedService,imageSeedService,imageServiceChange,favoriteSeedService,seedValue,normalizedPlan,naiClearSubjectTagCount,validateCastLimit,cleanDirectorInput,inputMarker,parseVisual,readSaved,readableBlock,referenceBlock,storyText,escapeHtml,compose,confirmedSeed,buildInstruction,applyShotPreference,staticCaption,generationRecord,redactRecord};
 Core.hasUntranslatedPromptText=PromptValidation.hasUntranslatedText;
 Core.frameCompressionPrompt=PromptAdapters.frameCompressionPrompt;
 Core.inspectStoryGrounding=inspectStoryGrounding;
@@ -835,6 +1111,7 @@ Core.neutralBuiltinStyle=neutralBuiltinStyle;
 Core.VisualProtocol=VisualProtocol;
 Core.Status=Status;
 Core.RuleCompiler=RuleCompiler;
+Core.nai5PlanningInstruction=nai5PlanningInstruction;
 Core.renderVisual=renderVisual;
 Core.hideBrokenVisual=hideBrokenVisual;
 Core.readDirectorOutput=readDirectorOutput;

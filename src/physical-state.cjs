@@ -177,7 +177,7 @@ function protectScale(plan,state){
 function scaleInstruction(state){
  const rows=state?.scaleRelations||[],characters=state?.characterScales||[];if(!rows.length&&!characters.length)return '';
  return [
-  '【固定的身高与体型设定】以下是已设定的人物事实及双人关系。人物身高、体型基准优先使用已保存值；玩家本轮明确重新设定长期事实时以本轮新事实更新，单帧画面要求不覆盖持久设定。双人关系只在对应两人共同参与当前画面时应用。无论两人都全身入镜，还是一人全身、另一人部分入镜，都应在当前可见范围内保留差异。服从玩家明确指定的机位和裁切，不拉远镜头、不补画画外身体；通过可见的头肩高度、躯干宽度、肢体粗细、接触尺度或同框参照表现。优先保持透视和空间距离合理；若当前裁切没有可比较的可见部位，不得为展示差异破坏构图或编造画外身体。',
+  '【固定的身高与体型设定】以下是已设定的人物事实及双人关系。人物身高、体型基准优先使用已保存值；玩家本轮明确重新设定长期事实时以本轮新事实更新，单帧画面要求不覆盖持久设定。双人关系只在对应两人共同参与当前画面时应用。保持各自真实身高、骨架与体型、自然姿势及合理透视。仅当玩家明确要求或情节确实需要且当前镜头可见时，简短表达相对关系；已明确的肩宽等特点优先，不从身高或丰满推断其他特征。服从玩家指定的机位与裁切，不为比较而改变构图、拉远镜头或补画画外身体。',
   JSON.stringify({characters:characters.map(({character,value})=>({character:character.name+'（'+character.form+'）',...value})),relations:rows.map(({a,b,value})=>({a:a.name+'（'+a.form+'）',b:b.name+'（'+b.form+'）',...value}))})
  ].join('\n');
 }

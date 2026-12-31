@@ -38,8 +38,9 @@ test('alpha225: explicit player camera instructions retain highest priority',()=
 test('alpha225: body-size and height differences remain visible within a crop without widening the camera',()=>{
  const text=prompt();
  assert.match(text,/身高差与体型差/);
- assert.match(text,/先按玩家要求和关键动作确定镜头，再在已选画幅内写可见差异/);
- assert.match(text,/Scene 各用一个短语表达/);
+ assert.match(text,/按动作与玩家要求选择镜头/);
+ assert.match(text,/只有玩家明确要求或当前情节确实需要且可见时/);
+ assert.doesNotMatch(text,/Scene 各用一个短语表达|谁更宽厚或更纤细/);
 });
 
 test('alpha225: scale difference is included in multi-person character design, player framing is not',()=>{

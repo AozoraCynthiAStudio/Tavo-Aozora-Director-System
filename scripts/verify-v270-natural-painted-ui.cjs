@@ -9,7 +9,7 @@ const out=path.join(root,'dist','style-ui');fs.mkdirSync(out,{recursive:true});
  try{for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:844}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('http://director.test/**',r=>r.fulfill({contentType:'text/html',body:'<html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><body style="margin:0;background:#161822"><script>'+fixture+'</script><script>window.__vars.set("global:aozora_director_tutorial_welcomed",true);</script><script>'+wrap(entry)+'</script>'+panel+'</body></html>'}));
-  await page.goto('http://director.test');await page.waitForFunction(()=>__ADirectorUI&&__ADirectorUI.version==='2.7.0'&&!document.getElementById('ad-launcher').disabled);
+  await page.goto('http://director.test');await page.waitForFunction(version=>__ADirectorUI&&__ADirectorUI.version===version&&!document.getElementById('ad-launcher').disabled,require('../package.json').version);
   await page.evaluate(async()=>{await __ADirectorApp.saveConfig({imageService:'nai45',format:'nai45',naiTransport:'tavo'});__ADirectorUI.settingsDialog('styles')});
   const fine=page.locator('.ad-style-preset-card[data-style-id="nai45_fine_painted_cg"]'),natural=page.locator('.ad-style-preset-card[data-style-id="nai45_natural_painted_cg"]');
   await natural.waitFor({state:'visible'});

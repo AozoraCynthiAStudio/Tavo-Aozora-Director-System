@@ -40,7 +40,7 @@ function sections(plan,style,format){
   const outfit=safe(format==='nai45'?visualOutfit(c.outfit):Generic.readable(visualOutfit(c.outfit)));
   const tags=safe(c.relation);
   const relation=format==='nai45'?tags:tags.split(',').map(tag=>tag.trim()).filter(tag=>tag&&!tag.includes('#')).join(', ');
-  const character={name:c.name,form:c.form,identity,outfit,relation,...(c.portraitAppearance?{portraitAppearance:safe(c.portraitAppearance)}:{})};
+  const character={name:c.name,form:c.form,identity,outfit,relation,...(c.negativePrompt?{negativePrompt:safe(c.negativePrompt)}:{}),...(c.portraitAppearance?{portraitAppearance:safe(c.portraitAppearance)}:{})};
   return {...character,prompt:characterTags(character)};
  });
  if(characters.length===1){
@@ -73,15 +73,16 @@ function compile(plan,style,format,{seedream=false,photoModel=null,photoCrop=nul
       ?'Use refined beauty-editorial skin finishing: fine, even skin texture, softly blended tones and delicate highlights. Use graceful posture and the visible silhouette to express the character’s designed build. When an adult subject is already unclothed in the requested frame, retain the idealized beauty of the character design through harmonious proportions and sculptural contours. Apply the same idealized beauty standard to adult women and men. Preserve the character’s complexion and identifying skin features. When no complexion is established, default to a naturally fair tone. Render visible skin smooth and even-toned with fine texture, soft gradients and controlled highlights. Match expression and complexion changes to the actual moment. Keep any specified slight blush subtle and localized. Treat any intimate anatomy already visible in the framing with the same refined, harmonious proportions. If the face is visible, retain the established facial landmarks and the same polished beauty as in the character’s ordinary portraits. Keep the scene’s existing light direction, color temperature, framing and coverage.'
       :'';
   const physique=photoModel==='seedream'&&!['hands','feet','portrait'].includes(photoCrop)
-    ?parts.characters.flatMap(c=>{
+    ?parts.characters.flatMap((c,index)=>{
+      if(plan.characters[index]?.appearanceReconciled)return [];
       const anchors=splitTags(c.identity).map(tag=>tag.trim()).filter(tag=>/\b(?:full[- ]figured|full[- ]busted|full bust|curvy|broad (?:shoulders|build|back)|broad[- ]shouldered|stocky|muscular|robust build|rounded hips)\b/i.test(tag));
       if(!anchors.length)return [];
       const traits=[...new Set(anchors)].join(', ');
       return ['Keep '+c.name+'’s visible proportions faithful to these established traits: '+traits+'. Show the stated build directly in the visible silhouette and garment drape. Maintain the balance between breadth and fullness described for this character.'];
     }):[];
 
-  const face=['hands','feet','lower','torso'].includes(photoCrop)||photoModel===null?[]:parts.characters.flatMap(c=>{
-    if(!c.portraitAppearance)return [];
+  const face=['hands','feet','lower','torso'].includes(photoCrop)||photoModel===null?[]:parts.characters.flatMap((c,index)=>{
+    if(!c.portraitAppearance||plan.characters[index]?.appearanceReconciled)return [];
     const traits=splitTags(c.identity).map(tag=>tag.trim()).filter(tag=>/\b(?:face|eyes?|irises?|jaw|chin|cheekbones?|nose|lips?|mole|freckles?)\b/i.test(tag)&&!c.portraitAppearance.toLowerCase().includes(tag.toLowerCase()));
     return traits.length?['Preserve '+c.name+'’s facial identifiers: '+[...new Set(traits)].join(', ')+'.']:[];
   });
@@ -140,6 +141,10 @@ function frameCompressionPrompt(compiled,style,request={}){
  const nai5=compiled.syntax==='nai5-pipe';
  const {sections,format}=compiled;
  if(!sections.characters.length)return '';
+ // The previous generic compression response has no field for the reconciled
+ // photo presentation. Avoid replacing that actual natural-language prompt
+ // with raw identity on GPT/Seedream, and avoid an unnecessary text request.
+ if(compiled.syntax==='seedream-natural-language'&&sections.characters.some(c=>c.portraitAppearance))return '';
  const {words,estimate}=Budget.risk(compiled.prompt);
  if(nai5?!compiled.budgetAudit?.overBudget:format==='nai45'?estimate<=(compiled.budgetAudit?.target??512):words<=268)return '';
  const targetWords=nai5?Math.floor(words*compiled.budgetAudit.target/compiled.budgetAudit.estimateAfter):format==='nai45'?284:250;

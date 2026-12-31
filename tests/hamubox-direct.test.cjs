@@ -397,7 +397,9 @@ test('Seedream preserves named body anchors in a torso shot without adding them 
   const seedream={format:'generic',imageService:'seedream'};
   const plan={scene:'Medium close-up, waist-up framing. 曲曼 stands by a window.',characters:[person]};
   const prompt=core.compose(plan,style,seedream).prompt;
-  assert.match(prompt,/曲曼’s visible proportions faithful to these established traits: softly curvy build, full bust/);
+  assert.match(prompt,/softly curvy build, full bust/);
+  assert.equal((prompt.match(/softly curvy build/g)||[]).length,1);
+  assert.match(core.compose(plan,style,{...seedream,imageService:'gpt-image'}).prompt,/softly curvy build, full bust/);
   assert.doesNotMatch(core.compose(plan,style,{...seedream,imageService:'gpt-image'}).prompt,/visible proportions faithful/);
   assert.doesNotMatch(core.compose({...plan,scene:'Extreme close-up of her hands only.'},style,seedream).prompt,/visible proportions faithful/);
 });

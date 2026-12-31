@@ -38,7 +38,7 @@ function recordDiagnostics(record,completed){
   seedVerification:image?.seedVerification||{status:image?.seed==null?'not-returned':image.seed===image.requestedSeed?'matched':'mismatch',requestedSeed:image?.requestedSeed??audit?.requestedSeed??null,returnedSeed:image?.seed??null,source:image?.seedSource||null},
   metadataStorage:image?.metadata?.metadataStorage??null,budgetAudit:completed?image?.budgetAudit:record.budgetAudit,
   timings:attempt?.timings||record.timings,errorSource:record.errorSource,errorCode:record.errorCode,errorStatus:record.errorStatus??null,errorDetail:record.errorDetail,
-  verification:image?.verification||{status:'unknown'},providerFields:image?.providerFields??null};
+  verification:image?.verification||{status:'unknown'},providerFields:image?.providerFields??null,languageAudit:image?.languageAudit||attempt?.languageAudit||null};
 }
 function textTimings(previous={}){
  const fields=['requestCreatedAt','preparedAt','textCompletedAt','eventReceivedAt','messageReadMs','queuedAt'];

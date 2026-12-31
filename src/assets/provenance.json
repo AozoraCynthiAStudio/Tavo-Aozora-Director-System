@@ -172,8 +172,7 @@
   },
   "nai5StyleCovers": {
     "origin": "Original illustrations generated with built-in ImageGen and cropped for the preset cards",
-    "nai5_signature_cg": "src/assets/style-cover-nai5-clear-cg-v183.jpg",
-    "nai5_soft_gradient_anime": "src/assets/style-cover-nai5-soft-gradient-anime.jpg"
+    "nai5_signature_cg": "src/assets/style-cover-nai5-clear-cg-v183.jpg"
   },
   "nai45JapaneseSemirealCover": {
     "file": "src/assets/style-cover-nai45-japanese-semireal.jpg",
@@ -188,5 +187,10 @@
       "height": 1254
     }
   },
-  "nai45NaturalPaintedCover": {"file": "src/assets/style-cover-nai45-natural-painted.jpg", "origin": "User-provided natural painted CG sample; square portrait crop, no new generated image", "width": 302, "height": 302}
+  "nai45NaturalPaintedCover": {
+    "file": "src/assets/style-cover-nai45-natural-painted.jpg",
+    "origin": "User-provided natural painted CG sample; square portrait crop, no new generated image",
+    "width": 302,
+    "height": 302
+  }
 }

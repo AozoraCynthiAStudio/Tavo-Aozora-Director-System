@@ -21,7 +21,7 @@ test('V5 Full uses separate static credentials and sends a version 4 request wit
   try{
     await f.app.saveStyles(require('../src/assets/styles.json'));
     await f.app.saveConfig({imageService:'nai5',format:'nai45'});
-    assert.deepEqual(f.app.availableStyles().map(style=>style.id),['nai5_signature_cg','nai5_soft_gradient_anime']);
+    assert.deepEqual(f.app.availableStyles().map(style=>style.id),['nai5_signature_cg']);
     assert.equal(f.app.snapshot().config.styleId,'nai5_signature_cg');
     await f.app.saveConfig({styleId:''});
     await assert.rejects(f.app.saveConfig({styleId:'meekohopanes_ru_zhai'}),/不适用于/);
@@ -171,25 +171,6 @@ test('NAI 5 designs registered faces once, even when suggestions overlap, and ke
     assert.doesNotMatch(v45.prompt,/soft square jawline/);
     const hidden=core.compose({...image.plan,scene:'hands only, two hands rest on the table'},{},{imageService:'nai5',format:'nai45'});
     assert.doesNotMatch(hidden.prompt,/soft square jawline/);
-  }finally{f.app.close();}
-});
-
-test('cross-service redraw and add reuse the selected plan without a text request',async()=>{
-  const f=fixture();await f.app.load();
-  try{
-    await f.app.saveConfig({imageService:'nai45',format:'nai45',naiTransport:'tavo'});
-    await turn(f,{mid:2,body:'她在窗边。',plan:{scene:'medium close-up, a woman by the window',characters:[]}});
-    const original=(await f.app.readRecord(2)).images[0];
-    await f.app.saveConfig({imageService:'nai5',format:'nai45',nai5Transport:'tavo'});
-    let calls=0;f.tavo.generate=async()=>{calls++;throw Error('unexpected text request');};
-    const added=(await f.app.generate(2,true,original.id)).images.at(-1);
-    const rerolled=(await f.app.generate(2,true,added.id,null,'replace')).images.at(-1);
-    assert.equal(calls,0);
-    for(const image of [added,rerolled]){
-      assert.deepEqual(image.plan,original.plan);
-      assert.match(image.prompt,/medium close-up/);
-      assert.equal(image.syntax,'nai5-pipe');
-    }
   }finally{f.app.close();}
 });
 
@@ -364,7 +345,8 @@ test('V5 has independent edit parameters and an empty unsaved endpoint',async()=
 test('Reset restores built-in styles across services and preserves custom styles',async()=>{
   const shipped=require('../src/assets/styles.json');
   const defaults=shipped.filter(style=>style.format==='nai5');
-  const [clear,anime]=defaults;
+  const [clear]=defaults;
+  const anime=require('./fixtures/nai5-retired-soft-gradient.json');
   const custom={...anime,id:'copied-anime',name:'我的复制画风'};
   const f=fixture([],[],shipped);
   await f.app.load();
@@ -374,13 +356,12 @@ test('Reset restores built-in styles across services and preserves custom styles
     await f.app.saveStyles([...f.app.snapshot().styles.map(style=>
       style.id===clear.id?{...style,positive:'edited',useNegative:false}:style
     ),custom]);
-    await f.app.deleteStyle(anime.id);
     await f.app.deleteStyle('seedream_soft_portrait');
     await f.app.deleteStyle('generic_quality');
     await f.app.load();
     assert.equal(f.app.availableStyles().some(style=>style.id===anime.id),false);
     await f.app.restoreDefaultStyles();
-    assert.deepEqual(f.app.availableStyles(),[clear,anime,custom]);
+    assert.deepEqual(f.app.availableStyles(),[clear,custom]);
     assert.deepEqual(f.app.snapshot().styles,[...shipped,custom]);
     assert.equal(f.app.snapshot().config.styleId,clear.id);
     for(const imageService of ['seedream','gpt-image']){

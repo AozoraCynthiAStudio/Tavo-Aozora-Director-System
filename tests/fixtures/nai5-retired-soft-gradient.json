@@ -1,0 +1,8 @@
+{
+  "id": "nai5_soft_gradient_anime",
+  "name": "柔阶动漫插画",
+  "positive": "anime style, 1.0::artist:blue gk ::, 0.2::artist:gujianshaonu ::, 1.0::artist:Re0n ::, 1.5::artist:firstw1 ::, 0.5::choujiroo::, 0.2::artist:freng ::, 0.8::artist:kurono mitsuki ::, 0.7::artist:shigure s ::, 0.3::artist:xipa ::, 0.1::artist:taesi ::, 0.4::yoongonji::, 1::artist:great mosu::, year 2026,\n1.5::realistic texture, smooth gradients, detailed shading::, 1.5::depthness::, 2::shiny body::, shiny skin, 1.2::big eyes::, -1::multiple views::, amazing quality, masterpiece, very aesthetic, no text，\n高度精细，杰作，逼真质感，最佳质量，极具美感，惊艳画质，no text",
+  "negative": "lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, too many watermarks, 2::signature, artist name::, negative space, blank page, mismatched pupils, bad anatomy, bad hands, extra digits, missing fingers, fused fingers, extra arms, extra legs, bad feet, 1.5::simple eyes, blurry eyes::,\nartist collaboration, bkub, artist:xinzoruo, artist:milkpanda, artist:kurukurumagical, artist:bm94199, flat color, chibi, toon (style), 1980s (style), 1990s (style), one-hour drawing challenge, 3d, official style, official art，\nbad anatomy, extra limbs, poorly drawn face, blurry, extra faces, face in background, abstract face, distortion，bad portrait, bad illustration，3D质感",
+  "useNegative": true,
+  "format": "nai5"
+}
