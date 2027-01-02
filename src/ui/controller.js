@@ -947,7 +947,8 @@
         if(value?.inner?.length!==0)return [];
         return [slot==='TOP'?'未穿上身内衣':'未穿内裤'];
       }).join('，');
-      sections.push([[name,form].filter(Boolean).join(' · '),[identity,relation,outfit,inner].filter(Boolean).join('\n')]);
+      const visual=Object.hasOwn(character,'appearanceStatus')?['外貌事实：'+identity,'画面外形：'+(character.appearanceStatus==='designed'?character.portraitAppearance:'未保存完整设计，使用现有事实回退')]:[identity];
+      sections.push([[name,form].filter(Boolean).join(' · '),[...visual,relation,outfit,inner].filter(Boolean).join('\n')]);
     }
     return sections;
   }
@@ -1961,7 +1962,7 @@
     app.auxiliaryTextSettings().then(connection=>{if(epoch===studioEpoch)$('studio-auxiliary-summary').textContent=connection.enabled?'独立 · 已配置':'沿用 Tavo';}).catch(()=>{});
     const style=s.styles.find(x=>x.id===cfg.styleId);
     $('studio-style-name').textContent=style?.name||'选择画风';
-    const cover=$('city-home-style-cover'),art=style?.cover||(['seedream_soft_portrait','nai45_japanese_semireal_cg','nai45_fine_painted_cg','nai45_natural_painted_cg','nai45_vtuber_cg','nai45_promo_illustration','nai45_modern_anime_cg','nai45_eastern_cinematic_cg','nai5_signature_cg','nai5_soft_gradient_anime'].includes(style?.id)?studioBuiltinCover(style):'');
+    const cover=$('city-home-style-cover'),art=style?.cover||(['seedream_soft_portrait','nai45_japanese_semireal_cg','nai45_fine_painted_cg','nai45_natural_painted_cg','nai45_vtuber_cg','nai45_promo_illustration','nai45_modern_anime_cg','nai45_eastern_cinematic_cg','nai5_signature_cg','nai5_modern_anime_cg','nai5_dimensional_painterly_cg','nai5_refined_anime_cg','aozora_nai5_retro_anime_cg_20270101','nai5_soft_gradient_anime'].includes(style?.id)?studioBuiltinCover(style):'');
     cover.hidden=!art;
     if(art&&cover.getAttribute('src')!==art)cover.src=art;
     const generic=genericModeSelected(cfg);

@@ -137,7 +137,7 @@ test('malformed/misattributed target appearance falls back safely; failure diagn
  }finally{f.app.close();}
 });
 
-test('actual character candidate includes the target presentation and uses existing one face design call, never registers the aesthetic expression',async()=>{
+test('actual character candidate uses complete target presentation without redundant face design, never registers the aesthetic expression',async()=>{
  const f=fixture([],[],styles);await f.app.load();
  try{
   await set(f,'nai5');f.setInput('');await f.app.queueNext({kind:'character_intro',targetName:'Alice',request:'原设定的清冷成年人物'});
@@ -149,9 +149,9 @@ test('actual character candidate includes the target presentation and uses exist
   event.text=core.VisualProtocol.format(sourcePlan,'protocol');f.app.success(event);
   f.messages.set(2,{id:2,index:2,role:'assistant',content:event.text});await f.app.onSaved({chatId:1,message:{id:2,role:'assistant'}});
   const image=(await f.app.readRecord(2)).images[0];
-  assert.equal(calls,1);assert.match(image.prompt,/refined proportions/);assert.match(image.prompt,/defined jawline/);
+  assert.equal(calls,0);assert.match(image.prompt,/refined proportions/);assert.doesNotMatch(image.prompt,/defined jawline/);
   assert.equal(image.plan.characters[0].registrationDNA.slots.face,dna.slots.face);
   assert.deepEqual(f.app.snapshot().profiles,[]);
-  await f.app.generate(2,true,image.id);assert.equal(calls,1);
+  await f.app.generate(2,true,image.id);assert.equal(calls,0);
  }finally{f.app.close();}
 });

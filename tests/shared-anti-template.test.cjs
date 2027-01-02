@@ -130,7 +130,7 @@ test('actual supplement, new-scene and ordinary tune carry one shared rule in al
   }finally{f.app.close();}
  }
 });
-test('actual character candidate and existing single NAI5 face design use scope-appropriate anti-template rules',async()=>{
+test('actual character candidate with complete design avoids the extra NAI5 face task',async()=>{
  const f=fixture();await f.app.load();
  try{
   await set(f,'nai5');f.setInput('');await f.app.queueNext({kind:'character_intro',targetName:'Alice',request:'照原有设定设计角色'});
@@ -141,8 +141,8 @@ test('actual character candidate and existing single NAI5 face design use scope-
   e.text=core.VisualProtocol.format({...plan,scene:'medium close-up, a woman in the workshop',characters:[actors[0]]},'protocol');
   f.app.success(e);f.messages.set(2,{id:2,index:2,role:'assistant',content:e.text});
   await f.app.onSaved({chatId:1,message:{id:2,role:'assistant'}});
-  const image=(await f.app.readRecord(2)).images[0];assert.equal(calls,1);assert.match(image.prompt,/dignified angular face/);
+  const image=(await f.app.readRecord(2)).images[0];assert.equal(calls,0);assert.match(image.prompt,/dignified angular face/);
   assert.deepEqual(f.app.snapshot().profiles,[]);
-  await f.app.generate(2,true,image.id);assert.equal(calls,1);
+  await f.app.generate(2,true,image.id);assert.equal(calls,0);
  }finally{f.app.close();}
 });

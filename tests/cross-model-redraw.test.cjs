@@ -96,7 +96,7 @@ test('a converted image can itself be the source of a different model, without l
   }finally{f.app.close();}
 });
 
-test('cross-model NAI5 supplements eligible visible faces in the one conversion request and retains per-character assignments in the cache',async()=>{
+test('cross-model NAI5 keeps cached face facts without requesting extra face designs',async()=>{
   const profiles=actors.map(({equipment,...a})=>a);
   profiles[0].nai5Face={faceJaw:'oval jaw'};
   const f=fixture([],profiles);await f.app.load();
@@ -109,23 +109,21 @@ test('cross-model NAI5 supplements eligible visible faces in the one conversion 
     f.tavo.generate=async prompt=>{
       text++;
       const data=inputOf(prompt);
-      assert.deepEqual(data.missingFaces.map(x=>x.name),['Bea']);
-      assert.equal(data.cast[0].face.faceJaw,'oval jaw');
-      const {index,name,form}=data.missingFaces[0];
-      return adaptReply(translated,[{index,name,form,faceJaw:'square jaw'},{index:0,name:'Bea',form,faceJaw:'wrong actor'}]);
+      assert.equal(data.missingFaces,undefined);
+      return adaptReply(translated);
     };
     const n5=(await f.app.generate(2,true,original.id)).images.at(-1);
     assert.equal(text,1);
     assert.deepEqual(sourceFields(n5.plan),sourceFields(original.plan));
-    assert.deepEqual(n5.plan.characters.map(x=>x.nai5Face?.faceJaw),['oval jaw','square jaw']);
+    assert.deepEqual(n5.plan.characters.map(x=>x.nai5Face?.faceJaw),['oval jaw',undefined]);
     assert.match(n5.sections.characters[0].identity,/oval jaw/);
-    assert.match(n5.sections.characters[1].identity,/square jaw/);
+    assert.doesNotMatch(n5.sections.characters[1].identity,/square jaw/);
     assert.doesNotMatch(n5.prompt,/wrong actor/);
     assert.deepEqual(f.app.snapshot().profiles,originalProfiles);
     await f.app.load();
     const again=(await f.app.generate(2,true,original.id)).images.at(-1);
     assert.equal(text,1);
-    assert.deepEqual(again.plan.characters.map(x=>x.nai5Face?.faceJaw),['oval jaw','square jaw']);
+    assert.deepEqual(again.plan.characters.map(x=>x.nai5Face?.faceJaw),['oval jaw',undefined]);
     await configure(f,'nai45');
     f.tavo.generate=async prompt=>{text++;assert.equal(inputOf(prompt).targetService,'nai45');assert.equal(inputOf(prompt).missingFaces,undefined);return adaptReply();};
     const back=(await f.app.generate(2,true,n5.id)).images.at(-1);

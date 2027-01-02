@@ -21,8 +21,8 @@ test('V5 Full uses separate static credentials and sends a version 4 request wit
   try{
     await f.app.saveStyles(require('../src/assets/styles.json'));
     await f.app.saveConfig({imageService:'nai5',format:'nai45'});
-    assert.deepEqual(f.app.availableStyles().map(style=>style.id),['nai5_signature_cg']);
-    assert.equal(f.app.snapshot().config.styleId,'nai5_signature_cg');
+    assert.deepEqual(f.app.availableStyles().map(style=>style.id),['nai5_refined_anime_cg','nai5_signature_cg','nai5_modern_anime_cg','nai5_dimensional_painterly_cg','aozora_nai5_retro_anime_cg_20270101']);
+    assert.equal(f.app.snapshot().config.styleId,'nai5_refined_anime_cg');
     await f.app.saveConfig({styleId:''});
     await assert.rejects(f.app.saveConfig({styleId:'meekohopanes_ru_zhai'}),/不适用于/);
     const endpoint='https://relay.example/native/ai/generate-image';
@@ -345,14 +345,15 @@ test('V5 has independent edit parameters and an empty unsaved endpoint',async()=
 test('Reset restores built-in styles across services and preserves custom styles',async()=>{
   const shipped=require('../src/assets/styles.json');
   const defaults=shipped.filter(style=>style.format==='nai5');
-  const [clear]=defaults;
+  const [clear,modern,painted]=defaults;
   const anime=require('./fixtures/nai5-retired-soft-gradient.json');
   const custom={...anime,id:'copied-anime',name:'我的复制画风'};
   const f=fixture([],[],shipped);
   await f.app.load();
   try{
     await f.app.saveConfig({imageService:'nai5',format:'nai45'});
-    assert.equal(f.app.snapshot().config.styleId,clear.id);
+    assert.equal(f.app.snapshot().config.styleId,'nai5_refined_anime_cg');
+    await f.app.saveConfig({styleId:clear.id});
     await f.app.saveStyles([...f.app.snapshot().styles.map(style=>
       style.id===clear.id?{...style,positive:'edited',useNegative:false}:style
     ),custom]);
@@ -361,7 +362,7 @@ test('Reset restores built-in styles across services and preserves custom styles
     await f.app.load();
     assert.equal(f.app.availableStyles().some(style=>style.id===anime.id),false);
     await f.app.restoreDefaultStyles();
-    assert.deepEqual(f.app.availableStyles(),[clear,custom]);
+    assert.deepEqual(f.app.availableStyles(),[...defaults,custom]);
     assert.deepEqual(f.app.snapshot().styles,[...shipped,custom]);
     assert.equal(f.app.snapshot().config.styleId,clear.id);
     for(const imageService of ['seedream','gpt-image']){

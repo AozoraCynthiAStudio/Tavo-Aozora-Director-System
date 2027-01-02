@@ -12,7 +12,7 @@ test('charm guidance is V5-only, explicitly covers all genders and protects ordi
   const instruction=core.buildInstruction({kind:'story_cg',storyInput:frame.description,config:cfg(service),style},rules,actors);
   if(service==='nai5'){
    assert.equal(instruction.split('【NAI 5 导演式画面表达】').length-1,1);
-   assert.match(instruction,/不分男女/);assert.match(instruction,/独特魅力/);assert.match(instruction,/普通、疲惫、粗犷、年长/);assert.match(instruction,/自然的姿态线条、衣料结构与光影响应/);assert.match(instruction,/顶级商业游戏原画/);assert.match(instruction,/不将其翻译成凭空指定的神情/);assert.match(instruction,/不为.*强加表情或重复强调凝视/);assert.match(instruction,/画面视觉重心和色彩是否统一/);assert.match(instruction,/不为展示魅力改变剧情与裁切/);
+   assert.match(instruction,/男女、人类或非人类/);assert.match(instruction,/独特魅力/);assert.match(instruction,/普通、粗犷、年长/);assert.match(instruction,/构图、姿态关系、环境与自然光影/);assert.match(instruction,/顶级商业游戏原画/);assert.match(instruction,/不将其翻译成凭空指定的神情/);assert.match(instruction,/不虚构剧情、动作、光效或妆容/);assert.match(instruction,/有视觉重心、光色协调/);assert.match(instruction,/不能为了逐项复刻特征而破坏已经确定的整体美感/);
    assert.match(instruction,/导演|光线/);assert.match(instruction,/没有固定分栏上限/);assert.match(instruction,/【NAI 5 软预算】Full 正面提示词按约1471/);
   }else assert.doesNotMatch(instruction,/不分男女，先让人物|主动完成美术构思|顶级商业游戏原画|不将其翻译成凭空指定的神情/);
  }

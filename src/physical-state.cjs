@@ -44,13 +44,25 @@ function scaleValue(raw){
  if(!Object.keys(value).length)throw Error('尺度关系不能为空');
  return value;
 }
-function volumeValue(raw){
+// Lengths describe the fictional setting at erection, not a medical reference.
+// Preserve the old meanings of large and huge when reading existing profiles.
+const nai5Tiers={
+ small:['较小、小巧','8–12',10,'smaller than average'],
+ average:['普通、正常','12–17',15,'average-sized'],
+ above_average:['偏大、比较大','17–20',18,'noticeably larger than average'],
+ large:['大、很大、粗大','20–30',25,'very large'],
+ huge:['巨大、特别巨大','30–40',35,'exceptionally large'],
+ extreme:['超巨大、怪物级','40+',45,'extremely oversized']
+};
+const nai5SizeGuide=Object.entries(nai5Tiers).map(([tier,[meaning,range,cm,words]])=>
+ tier+'（'+meaning+'）：'+range+' cm，参考 '+cm+' cm，'+words).join('。');
+function volumeValue(raw,service){
  if(raw===null)return null;
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!['tier','custom'].includes(key)))throw Error('成人尺寸内容无效');
  const tier=clean(raw.tier||'');
  // Read legacy presets at the current upper tier while preserving explicit custom dimensions.
  if(tier==='gigantic'&&!raw.custom)return {tier:'huge'};
- if(['large','huge'].includes(tier)&&!raw.custom)return {tier};
+ if(!raw.custom&&(service==='nai5'?Object.hasOwn(nai5Tiers,tier):['large','huge'].includes(tier)))return {tier};
  const custom=clean(raw.custom||'');
  if(custom&&custom.length<=120&&!/[<>|\u0000-\u001f]/.test(custom))return {custom};
  throw Error('成人尺寸档位或自定义描述无效');
@@ -68,13 +80,13 @@ function makeupText(value){
  const text=typeof value==='string'?clean(value):'';
  return text&&text.length<=160&&!/[<>|\u0000-\u001f]/.test(text)?text:'';
 }
-function validateUpdates(raw,profiles=[]){
+function validateUpdates(raw,profiles=[],service){
  if(!Array.isArray(raw)||raw.length>24)throw Error('身体设定更新列表无效');
  return raw.map(update=>{
   if(!update||typeof update!=='object'||Array.isArray(update))throw Error('身体设定更新无效');
   if(update.kind==='adultVolume'){
    if(Object.keys(update).some(key=>!['kind','character','value'].includes(key)))throw Error('成人尺寸更新字段无效');
-   return {kind:'adultVolume',character:identity(update.character,profiles),value:volumeValue(update.value)};
+   return {kind:'adultVolume',character:identity(update.character,profiles),value:volumeValue(update.value,service)};
   }
   if(update.kind==='makeup'){
    if(Object.keys(update).some(key=>!['kind','character','value'].includes(key)))throw Error('妆容更新字段无效');
@@ -101,11 +113,11 @@ function normalizeBundle(value){
  if(!value||value.schema!==1||!Array.isArray(value.events)||Object.keys(value).some(key=>!['schema','events'].includes(key)))throw Error('身体设定存档结构无效');
  const events=value.events.map(event=>{
   if(!event||typeof event!=='object'||!event.messageId||!Array.isArray(event.updates))throw Error('身体设定事件无效');
-  return {...event,messageId:String(event.messageId),order:Number.isFinite(Number(event.order))?Number(event.order):Date.now(),updates:validateUpdates(event.updates)};
+  return {...event,messageId:String(event.messageId),order:Number.isFinite(Number(event.order))?Number(event.order):Date.now(),updates:validateUpdates(event.updates,[],event.adultService)};
  });
  return {schema:1,events:sortEvents(events)};
 }
-function applyUpdates(state,updates){
+function applyUpdates(state,updates,service){
  const next=structuredClone(state||emptyState());
  next.makeups??=[];
  for(const update of updates){
@@ -116,9 +128,11 @@ function applyUpdates(state,updates){
    continue;
   }
   if(update.kind==='adultVolume'){
-   const key=actorKey(update.character),at=next.adultVolumes.findIndex(row=>actorKey(row.character)===key);
-   if(at>=0)next.adultVolumes.splice(at,1);
-   if(update.value)next.adultVolumes.push({character:update.character,value:update.value});
+   // A V5 reset masks a legacy entry without deleting it for other models.
+   const scoped=service==='nai5',rows=scoped?(next.nai5AdultVolumes??=[]):next.adultVolumes;
+   const key=actorKey(update.character),at=rows.findIndex(row=>actorKey(row.character)===key);
+   if(at>=0)rows.splice(at,1);
+   if(scoped||update.value)rows.push({character:update.character,value:update.value});
    continue;
   }
   if(update.kind==='characterScale'){
@@ -133,11 +147,12 @@ function applyUpdates(state,updates){
  }
  next.characterScales.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  next.scaleRelations.sort((x,y)=>(actorKey(x.a)+'|'+actorKey(x.b)).localeCompare(actorKey(y.a)+'|'+actorKey(y.b)));
+ next.nai5AdultVolumes?.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  next.adultVolumes.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  next.makeups.sort((x,y)=>actorKey(x.character).localeCompare(actorKey(y.character)));
  return next;
 }
-function replay(bundle,events=bundle.events){let state=emptyState();for(const event of sortEvents(events))state=applyUpdates(state,event.updates);return state;}
+function replay(bundle,events=bundle.events){let state=emptyState();for(const event of sortEvents(events))state=applyUpdates(state,event.updates,event.adultService);return state;}
 function sortEvents(events){return [...events].sort((a,b)=>a.order-b.order);}
 function commitEvent(bundle,event){const events=bundle.events.filter(old=>String(old.messageId)!==String(event.messageId));if(event.updates.length)events.push(event);return {...bundle,events:sortEvents(events)};}
 function removeEvent(bundle,messageId){return {...bundle,events:bundle.events.filter(event=>String(event.messageId)!==String(messageId))};}
@@ -186,18 +201,33 @@ function makeupInstruction(state){
  if(!rows.length)return '';
  return '【本轮开场妆容】以下是剧情已经发生的妆容状态，优先于登记档案里的妆容。只按本帧时点生效的妆容出图。后续若没有卸妆、改妆或明确恢复原妆，继续沿用。'+JSON.stringify(rows);
 }
-function adultInstruction(state){
+function adultInstruction(state,service){
+ if(service==='nai5'){
+  const byActor=new Map();
+  for(const row of [...(state?.adultVolumes||[]),...(state?.nai5AdultVolumes||[])]){
+   const key=actorKey(row.character);
+   if(row.value)byActor.set(key,row);else byActor.delete(key);
+  }
+  const saved=Array.from(byActor.values(),({character,value})=>{
+   const tier=value.tier==='gigantic'?'huge':value.tier;
+   const preset=Object.hasOwn(nai5Tiers,tier)?nai5Tiers[tier]:null;
+   return {character:{name:character.name,form:character.form},value:preset?{tier,referenceCm:preset[2]}:value};
+  });
+  return saved.length?'【NAI 5 已保存的角色尺寸】符合成人画面适用范围、该角色明确成年且该器官实际可见才读取。按姓名和形态分别匹配，不推断身份或器官。'+JSON.stringify(saved):'';
+ }
  const rows=state?.adultVolumes||[];if(!rows.length)return '';
  return '【已保存的玩家角色专属尺寸档案】以下数据仅在 符合成人画面适用范围、人物确认为玩家控制的成年角色且当前画面实际涉及该器官时读取和应用；其他情况视为未提供。玩家本轮未明确更改时，已保存值优先于成人规则中的默认值。'+JSON.stringify(rows.map(({character,value})=>({character:{name:character.name,form:character.form},value:value?.tier==='gigantic'?{tier:'huge'}:value})));
 }
-function updateInstruction({allowScale=true,allowAdult=true,allowMakeup=false}={}){
+function updateInstruction({allowScale=true,allowAdult=true,allowMakeup=false,imageService}={}){
  if(!allowScale&&!allowAdult&&!allowMakeup)return '';
  const exampleCharacter='{"kind":"characterScale","character":{"name":"角色甲","form":"默认形态"},"value":{"heightCm":190,"build":"broad, muscular build"}}';
  const exampleScale='{"kind":"scaleRelation","a":{"name":"角色甲","form":"默认形态"},"b":{"name":"角色乙","form":"默认形态"},"value":{"height":{"taller":"a","differenceCm":20},"physique":{"larger":"a","description":"broader shoulders and a heavier build"}}}';
  const exampleAdult='{"kind":"adultVolume","character":{"name":"玩家控制角色","form":"默认形态"},"value":{"tier":"huge"}}';
  return [
   '【持久身体设定同步】只记录玩家明确设定的长期身体事实或明确的长期更改；不要从模型自己写的正文、一次性画面要求、姿势、视角、勃起状态或透视效果推断持久变化。没有更新时省略此块。若输出，在正文与 <ad-wardrobe> 更新块之后输出一个 <ad-physical-state>JSON</ad-physical-state>，格式为 {"updates":[...]}；不得把内容写进可见正文。个体身高/体型使用：'+(allowScale?exampleCharacter+'；只改其中一项时只填写该字段，未提到的已保存字段沿用，明确清空某一项时该字段写 null':'当前任务不更新个体尺度。')+'；双人关系使用：'+(allowScale?exampleScale:'当前任务不更新双人关系。'),
-  allowAdult?'成人尺寸仅记录已明确确认属于成年玩家控制角色的本人尺寸设定或更改；当前定格不符合成人画面适用范围、玩家角色身份不明、对象为 NPC、或只是勃起/当前画面显大时不更新。档位可用 large、huge；玩家给了其他明确尺寸时用 custom 原意短语。玩家明确降低长期档位时保存较小的新值；明确将长期设定恢复为自然比例时，value 写 null。格式示例：'+exampleAdult:'当前任务不更新成人尺寸。',
+  allowAdult&&imageService==='nai5'
+   ?'【NAI 5 角色尺寸同步】仅在符合成人画面适用范围时，逐人记录玩家明确设定或长期更改的成年角色尺寸，包括 NPC。姓名、形态和对应身体结构须明确。仅给档位时 tier 使用 '+Object.keys(nai5Tiers).join('、')+'。明确指定数值、粗细、阴囊或其他独立细节时用 custom 短语完整保留所有仍有效的尺寸，包括未改动的维度，不用参考值替换。单帧表现、状态变化、默认值和自行推算的比例不写回。明确取消长期设定用 null。示例：{"kind":"adultVolume","character":{"name":"角色甲","form":"默认形态"},"value":{"tier":"large"}}。'
+   :allowAdult?'成人尺寸仅记录已明确确认属于成年玩家控制角色的本人尺寸设定或更改；当前定格不符合成人画面适用范围、玩家角色身份不明、对象为 NPC、或只是勃起/当前画面显大时不更新。档位可用 large、huge；玩家给了其他明确尺寸时用 custom 原意短语。玩家明确降低长期档位时保存较小的新值；明确将长期设定恢复为自然比例时，value 写 null。格式示例：'+exampleAdult:'当前任务不更新成人尺寸。',
   allowScale?'玩家只要求本张图片表现得更明显时，仅按本帧规则处理，不改持久关系。只有明确设定或长期更改两名角色的固定身高/体型关系时，才输出 scaleRelation；更新时返回该关系的完整当前值，明确取消时 value 写 null。':'',
   allowMakeup?'妆容使用同一更新块中的 makeup 事件，例如 {"kind":"makeup","character":{"name":"角色甲","form":"默认形态"},"value":"light makeup, subtle eyeshadow"}。只记录在剧情中已经发生、到本轮结尾仍生效的换妆或卸妆，不记录想法、未来计划或单张图的要求。卸妆写 "no makeup"，明确恢复登记妆容时写 null。没有变化就省略，下一轮会继续沿用。':'',
   '尺寸更新只返回玩家明确描述的该角色本人。只有玩家明确取消或重设该项时才清空/替换旧值；普通剧情措辞、他人评价和情绪反应不覆盖档案。'
@@ -213,4 +243,4 @@ function payload(value){return '<!--ad-physical-state:'+encodeURIComponent(JSON.
 function readPayload(text){const match=ProtocolBoundary.ownedComments(text||'','ad-physical-state').find(m=>m.text.startsWith('<!--ad-physical-state:'));if(!match)return null;try{const value=JSON.parse(decodeURIComponent(match.inner));if(!value.id||!value.chatId||!Array.isArray(value.updates))throw Error();return value;}catch{throw Error('身体设定保存数据损坏');}}
 function strip(text){return ProtocolBoundary.stripJson(String(text||''),'ad-physical-state','ad-physical-state');}
 
-module.exports={actorKey,emptyBundle,emptyState,identity,validateUpdates,normalizeBundle,applyUpdates,replay,sortEvents,commitEvent,removeEvent,stateBefore,stateAt,renameActor,removeActor,promptState,protectScale,scaleInstruction,makeupInstruction,makeupText,adultInstruction,updateInstruction,parseUpdates,payload,readPayload,strip};
+module.exports={nai5SizeGuide,actorKey,emptyBundle,emptyState,identity,validateUpdates,normalizeBundle,applyUpdates,replay,sortEvents,commitEvent,removeEvent,stateBefore,stateAt,renameActor,removeActor,promptState,protectScale,scaleInstruction,makeupInstruction,makeupText,adultInstruction,updateInstruction,parseUpdates,payload,readPayload,strip};

@@ -192,5 +192,17 @@
     "origin": "User-provided natural painted CG sample; square portrait crop, no new generated image",
     "width": 302,
     "height": 302
+  },
+  "nai5ModernAnimeCGCover": {
+    "file": "src/assets/style-cover-nai5-modern-anime-cg.jpg",
+    "origin": "User-provided NAI5 modern anime CG generation screenshot; square headshot crop of the warm-lit adult character, interface excluded, no new generation or alteration of facial features.",
+    "width": 330,
+    "height": 330
+  },
+  "nai5DimensionalPainterlyCGCover": {
+    "file": "src/assets/style-cover-nai5-dimensional-painterly-cg.jpg",
+    "origin": "User-generated NAI5 tested dimensional painterly style warm-lit cafe portrait (ad_image_c41_image_mycv0w0k_uqsjm0x2), Jan 1 2027; square head-and-shoulders crop only, no new generation or alteration of facial features.",
+    "width": 330,
+    "height": 330
   }
 }

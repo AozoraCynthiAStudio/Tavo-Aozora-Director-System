@@ -28,16 +28,15 @@ const hasFacts=(prompt,i,v5=false)=>{
   assert.match(prompt,/34 years old/);assert.match(prompt,/long chestnut hair/);assert.match(prompt,/side-swept bangs/);
   assert.match(prompt,/pear-shaped figure/);assert.match(prompt,/narrow sloped shoulders/);assert.match(prompt,/mole below right eye/);
   assert.doesNotMatch(prompt,/broad shoulders|wide shoulders/);
-  if(v5)assert.match(prompt,/gentle rounded chin/);
+  assert.doesNotMatch(prompt,/gentle rounded chin/);
  }else{
   assert.match(prompt,/28 years old/);assert.match(prompt,/long blue-black hair/);
   assert.match(prompt,/narrow near-black hooded eyes/);assert.match(prompt,/long narrow face/);assert.match(prompt,/flat brows/);assert.match(prompt,/thin lips/);assert.match(prompt,/blunt bangs/);
-  if(v5)for(const fact of ['sharp inner eye corners','level upper lids','tapered brow tails','straight nose bridge','small delicate tip','defined cupid bow','subtle high cheekbones','angular jawline'])assert.ok(prompt.includes(fact),fact);
-  else assert.doesNotMatch(prompt,/sharp inner eye corners|tapered brow tails|small delicate tip|angular jawline/);
+  assert.doesNotMatch(prompt,/sharp inner eye corners|tapered brow tails|small delicate tip|angular jawline/);
  }
 };
 const portraitPrompt=(image,index)=>image.syntax==='seedream-natural-language'?image.sections.characters[index].prompt:image.sections.characters[index].identity;
-test('actual app new single and two-person scenes preserve visible DNA, local aesthetics and NAI5 face slots across four natural targets, no extra text request',async()=>{
+test('actual app new single and two-person scenes preserve visible DNA and local aesthetics without mechanically appended NAI5 face slots across four natural targets, no extra text request',async()=>{
  for(const service of services){
   const f=fixture([],profiles,styles);await f.app.load();
   try{

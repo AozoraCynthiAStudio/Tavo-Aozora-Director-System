@@ -16,6 +16,10 @@ exports.read=(root,p)=>{
   covers.nai45_modern_anime_cg=asset('src/assets/style-cover-nai45-modern-anime-cg.jpg');
   covers.nai45_eastern_cinematic_cg=asset('src/assets/style-cover-nai45-eastern-cinematic.jpg');
   covers.nai5_signature_cg=asset('src/assets/style-cover-nai5-clear-cg-v183.jpg');
+  covers.nai5_modern_anime_cg=asset('src/assets/style-cover-nai5-modern-anime-cg.jpg');
+  covers.nai5_refined_anime_cg=asset('src/assets/style-cover-nai5-refined-anime-cg.jpg');
+  covers.aozora_nai5_retro_anime_cg_20270101=asset('src/assets/style-cover-nai5-retro-anime-cg.jpg');
+  covers.nai5_dimensional_painterly_cg=asset('src/assets/style-cover-nai5-dimensional-painterly-cg.jpg');
   covers.nai5_soft_gradient_anime=asset('src/assets/style-cover-nai5-soft-gradient-anime.jpg');
   s=s.replace('__AD_STUDIO_COVERS__',JSON.stringify(covers));
  }

@@ -96,10 +96,42 @@
     "useNegative": true
   },
   {
+    "id": "nai5_refined_anime_cg",
+    "name": "精致动漫 CG",
+    "positive": "3::very aesthetic, masterpiece, best quality ::, absurdres, ::highly detailed, ultra-detailed::, beautiful, year 2025, year 2026, 1.2::official art, professional illustration ::, ::detailed face, detailed eyes::, ::soft shadow, high contrast, light on face, chiaroscuro, bloom, subsurface scattering::, oil painting texture, painterly, perfect anatomy, 1.3::depth of field ::, 1.1::artist:akita_hika ::, artist:xiujia_yihuizi, 1.15::artist:dishwasher1910 ::, 0.7::artist:oni-noboru ::, {artist:qiandaiyiyu}, artist:houkisei, 0.75::artist:omone_hokoma_agm ::, 0.55::artist:chela77 ::, 0.65::artist:sos_adult ::, no text",
+    "negative": "clone, cloned face, lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, watermark, negative space, blank page, 2::bad anatomy, bad feet, deformed, bad hands, error, extra digits, extra limbs, inaccurate eyes, missing fingers, extra fingers ::, tangled hair, chaotic hair, unnatural hair flow, hair deformation, realistic face",
+    "useNegative": true,
+    "format": "nai5"
+  },
+  {
     "id": "nai5_signature_cg",
     "name": "清透质感游戏 CG",
     "positive": "1.35::very aesthetic, masterpiece, amazing quality, absurdres, ultra-detailed, highres::, {year 2026}, ::newest::, 1.2::semi-realistic, ink wash style::, 1.1::fine lineart, delicate linework::, colored lineart, 1.05::cinematic illustration, key art::, 1.05::detailed skin, realistic skin texture::, 1.15::subsurface scattering, soft skin glow::, [[shiny skin]], 1.05::soft shading, gentle shading, subtle ambient occlusion::, ::perfect anatomy, perfect proportions::, intricate details, 1.15::artist:re0n::, 0.95::artist:wo_jiushi_kanbudong::, 0.85::artist:ushikani_kassen::, ::artist:murata_yuusuke::, 0.75::artist:xiaobanbei_milk::, 0.65::artist:nixeu::, 0.55::artist:oda_non::, 0.6::artist:taesi::, 0.6::artist:dishwasher1910, ::, 0.8::artist:inoitoh::, 1.1::realistic lighting, depth of field::, no text, game cg",
     "negative": "lowres, worst quality, bad quality, very displeasing, artistic error, jpeg artifacts, blurry face, flat face, lifeless eyes, mismatched pupils, cross-eyed, cloned face, childlike facial features, photorealistic face, 3d render, waxy skin, plastic skin, greasy skin, uniform gloss, flat lighting, washed-out colors, muddy shadows, blown highlights, heavy outlines, messy lineart, bad anatomy, bad proportions, malformed limbs, extra limbs, missing limbs, disconnected limbs, bad hands, fused fingers, extra fingers, missing fingers, bad feet, text, logo, watermark, signature",
+    "useNegative": true,
+    "format": "nai5"
+  },
+  {
+    "id": "nai5_modern_anime_cg",
+    "name": "简约动漫 CG",
+    "positive": "1.1::artist:parsley-f::, 0.6::artist:mignon::, 0.3::artist:betabeet::, 0.75::artist:fuzichoco::, 0.5::artist:hiten_(hitenkei)::, 0.8::artist:rella::, 1.3::artist:ciloranko::, -5::artist collaboration::, year 2026, year 2025, HDR, fine fabric emphasis, detailed background, game cg, no text",
+    "negative": "clone, cloned face, flat color, artist:dairi, artist:kanon (kurogane_knights), artist:hungry clicker, adversarial noise, pale color, muted colors, overexposure, anatomical nonsense, bad anatomy, bad proportions, bad hands, bad feet, extra toes, missing toes, extra digits, missing fingers, fused body parts, mismatched pupils, glowing eyes, deformed, bad perspective, sketch, lineart, bold lines, 2::multiple views, upscaled, watermark, copyright notice::, 1.5::simple background::, chibi, ai-generated, lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, ugly, 4koma, chromatic aberration, dithering, halftone, screentone, logo, too many watermarks, negative space, blank page, blurry, glitch, signature",
+    "useNegative": true,
+    "format": "nai5"
+  },
+  {
+    "id": "nai5_dimensional_painterly_cg",
+    "name": "立体厚涂 CG",
+    "positive": "1::artist:zoh ::, 1::artist:yasutomo oka ::, 0.35::artist:ruanjia ::, 1.05::artist:wo_jiushikanbudong ::, 0.85::artist:shal.e ::, 0.8::artist:far side ::, 0.4::artist:ask (askzy) ::, 0.2::artist:naa_onn ::, 0.2::artist:min (120716) ::, 0.2::artist:huashijw ::, 0.2::artist:wanke ::, 0.2::artist:ru_zhaihi ::, 0.8::artist:akagi rio ::, 0.7::artist:ipuu (el-ane koubou) ::, 1::artist:blue gk ::, 0.5::artist:7gao, artist:meion ::, 1::artist:freng ::, 0.5::artist:77gl ::, 0.6::artist:258n ::, 0.8::artist:benitama ::, 0.6::artist:heikokuru1224 ::, 1.2::artist:wlop ::, 0.5::artist:liduke ::, 0.55::artist:da_mao_banlangen ::, 0.7::artist:ata-zhubo, artist:ukai_saki ::, artist:bm94199, 0.6::artist:rampage_(leedash2) ::, 1::artist:aoi sakura (seak5545) ::, 0.6::artist:nixeu ::, 0.3::artist:douya (233) ::, 0.8::artist:binggong_asylum ::, 1.3::global illumination ::, 1.2::Unreal Engine 5 ::, 1.3::3D, realistic, photorealistic ::, 5::masterpiece, best quality, very aesthetic, absurdres, highres ::, 1.35::semi-realistic ::, 0.25::painterly ::, year 2026, year 2025, newest, detailed eyes, delicate catchlights, -5::3d face, realistic face, realistic nose ::, 1.5::realistic skin, detailed skin ::, 1.4::natural skin ::, 1::subsurface scattering ::, 1::hair sheen ::, 2.5::individual hair strands, fine hair strands ::, realistic texture, -0.5::smooth texture ::, -2.5::smooth skin ::, -3::plastic ::, -0.7::airbrushed ::, -3::oily skin ::, -1.8::overexposed, blinding light, high-key lighting ::, 1.3::authentic fabric texture, delicate fabric texture, fine mesh, woven texture, micro folds ::, -10::thick outline, thick lineart, sketch ::, -5::outline ::, 1.2::clean line ::, -2::flat color ::, crystalline eyes, 2::skin texture ::, 2::flyaway hair, fine baby hairs ::, 0.8::shiny skin, glossy skin ::, -1.5::wet skin ::, 1.2::photo (medium) ::, cg art, octane render, ray tracing, volumetric lighting, physically based rendering, cinematic lighting, depth of field, no text",
+    "negative": "clone, cloned face, asymmetrical face, bad face, mob face, bad eyes, empty eyes, lowres, worst quality, bad quality, fewer details, jpeg artifacts, scan artifacts, film grain, heavy film grain, aliasing, dithering, chromatic aberration, digital dissolve, halftone, screentone, multiple views, negative space, blank page, logo, watermark, text, reference, signature, dated, artist:rurudo, artist:xinzoruo, artist:milkpanda, artist:kurukurumagical, one-hour drawing challenge, toon (style), 1990s (style), 4koma, 2koma, mutation, deformed, distorted, disfigured, bad anatomy, unnatural hair, bad proportions, bad limbs, bad hands, bad hand structure, extra digits, fewer digits, distorted composition, bad perspective, disorganized colors, unfinished, incomplete",
+    "useNegative": true,
+    "format": "nai5"
+  },
+  {
+    "id": "aozora_nai5_retro_anime_cg_20270101",
+    "name": "复古动漫 CG",
+    "positive": "2::ultra-detailed ::, 1.7::anime coloring ::, 1.6::masterpiece, best quality ::, 1.5::very aesthetic, detailed digital painting, beautiful detailed eyes ::, 1.4::polished illustration, highly detailed shading, vibrant colors, rich color palette, dynamic lighting, dramatic lighting, soft skin shading, smooth gradients, intricate details, detailed anatomy ::, 1.3::sharp lineart, clean lineart, thick outlines, painterly shading, cel shading, subsurface scattering, high contrast, beautiful skin highlights, detailed hair, layered hair, detailed clothing, intricate fabric folds ::, 1.2::saturated colors, warm lighting, soft shadows, depth of field, professional illustration, high resolution ::, 1.3::beautiful anime face, delicate facial features, expressive eyes, natural lip contours ::, subtle facial shading, very aesthetic, masterpiece, no text",
+    "negative": "clone, cloned face, lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, watermark, negative space, blank page, oversaturated, bad hands, deformed limbs, cross-eyed, bad proportions, missing fingers, missing limbs, poorly drawn hands, bad anatomy, unfinished, flat color, bad feet, fewer digits, bad perspective, bad face, text, signature",
     "useNegative": true,
     "format": "nai5"
   }

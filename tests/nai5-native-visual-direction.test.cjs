@@ -13,7 +13,7 @@ test('V5 native visual direction applies to all director entry paths only; face-
   for(const [kind,storyInput,visualOnly] of [['story_cg','A woman reads a book.',false],['story_cg','A woman reads a book.',true],['story_cg','',false],['character_intro','',false]]){
    const text=core.buildInstruction({kind,config:cfg(service),storyInput,targetName:'Alice',sceneSelection:visualOnly?'saved-reply':undefined},rules,[],{visualOnly});
    if(service==='nai5'){
-    assert.equal(text.split(marker).length-1,1);assert.match(text,/档案是稳定视觉事实库/);assert.match(text,/不把人物档案或 NAI 4.5 标签配方逐项朗读|不是把人物档案或 NAI 4.5 标签配方逐项朗读/);assert.match(text,/静态身份事实与服装归各自人物栏/);
+    assert.equal(text.split(marker).length-1,1);assert.match(text,/档案中有辨识价值的可见特征融入设计/);assert.match(text,/不能为了逐项复刻特征而破坏已经确定的整体美感/);assert.match(text,/静态身份事实与服装归各自人物栏/);
     assert.doesNotMatch(text,/背景只用最少线索说明地点/);
    }else assert.doesNotMatch(text,/NAI 5 导演式画面表达|NAI 5 人物画面外形/);
   }
