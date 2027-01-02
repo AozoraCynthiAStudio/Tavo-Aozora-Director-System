@@ -59,8 +59,140 @@ async function generate(tavo,compiled,guard,onSubmitted=()=>{}){
     }
     return response;
   }
+  const resultRouteKey='aozora_image_result_routes_v1';
+  const routeKey=JSON.stringify([url,body.model,auditMethod]);
+  const validId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value)?value:'';
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const sameOrigin=urlValue=>{
+    try{const u=new URL(urlValue,new URL(url).origin);
+      return u.protocol==='https:'&&u.origin===new URL(url).origin&&!u.username&&!u.password?u:null;
+    }catch{return null;}
+  };
+  async function rememberedRoutes(){
+    try{
+      const saved=await tavo.variable?.get?.(resultRouteKey,'global');
+      return saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{};
+    }catch{return {};}
+  }
+  async function rememberRoute(route,previous){
+    if(previous===route||(!previous&&route==='direct'))return;
+    try{
+      const saved=await rememberedRoutes();
+      await tavo.variable?.set?.(resultRouteKey,Object.fromEntries(Object.entries({...saved,[routeKey]:route}).slice(-50)),'global');
+    }catch{/* A storage failure must not discard a valid image. */}
+  }
+  function readyBytes(responseBytes){
+    if(!(responseBytes.length>=4&&responseBytes[0]===255&&responseBytes[1]===216&&responseBytes[2]===255))Official.pngDimensions(responseBytes);
+    return responseBytes;
+  }
+  async function getImage(address,options){
+    if(typeof address!=='string'||!/^https:\/\//i.test(address))throw Error('图片服务未返回有效的图片');
+    const response=await request(address,options);
+    return readyBytes(new Uint8Array(await response.arrayBuffer()));
+  }
+  const pendingArtifact=error=>error?.statusCode===409&&error?.code==='artifact_not_ready';
+  async function getArtifacts(taskRef,requestRef,downloadAudit){
+    const origin=new URL(url).origin;
+    const taskHeaders={...headers,'X-Senjix-Response-Version':'1'};
+    let id=taskRef, lastError;
+    for(let attempt=0;attempt<6;attempt++){
+      if(attempt)await pause(5000);
+      await guard();
+      if(signal.aborted)throw Object.assign(Error('aborted'),{name:'AbortError'});
+      downloadAudit.manifestAttempts++;
+      try{
+        if(!id&&requestRef){
+          const lookup=await (await request(origin+'/v1/tasks/by-request/'+requestRef,{headers:taskHeaders})).json();
+          if(lookup?.code!=='success')throw Error('原图片任务查询失败');
+          id=validId(lookup.data?.id);
+          if(!id)throw Error('原图片任务未返回有效 ID');
+          if(['failed','canceled'].includes(lookup.data?.status))throw Error('原图片任务未完成：'+lookup.data.status);
+        }
+        if(!id)throw Error('服务未提供原任务 ID，不能查询产物');
+        taskId=id;
+        const manifestPath='/v1/tasks/'+id+'/artifacts';
+        const listing=await (await request(origin+manifestPath,{headers:taskHeaders})).json();
+        if(listing?.code!=='success'||listing.data?.id!==id)throw Error('图片产物清单与原任务不匹配');
+        const data=listing.data;
+        if(data.result_receipt?.state==='expired')throw Error('原任务图片已过期');
+        const items=Array.isArray(data.artifacts)?data.artifacts:[];
+        const item=items.find(x=>/^image\//i.test(String(x?.mime_type||'')))||(items.length===1?items[0]:null);
+        if(!item){lastError=Error('原图片产物尚未准备好');continue;}
+        const ticket=item.delivery;
+        if(item.delivery_required||ticket){
+          const address=ticket?.download_url;
+          if(!address||(ticket.expires_at&&Number(ticket.expires_at)<=Date.now()/1000)){lastError=Error('图片下载签名尚未准备好');continue;}
+          // Do not forward the service Authorization or cookies to signed result URLs.
+          downloadAudit.signedAttempts++;
+          return await getImage(address);
+        }
+        const content=sameOrigin(item.content_url);
+        const artifactKey=typeof item.key==='string'&&/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(item.key)?item.key:'';
+        if(!content||!artifactKey||content.pathname!==manifestPath+'/'+artifactKey+'/content'){lastError=Error('产物未提供可用的下载地址');continue;}
+        downloadAudit.signedAttempts++;
+        return await getImage(content.href,{headers:taskHeaders});
+      }catch(error){
+        if(error.name==='AbortError'||signal.aborted)throw error;
+        if(!pendingArtifact(error)&&![401,403,404].includes(error.statusCode))throw error;
+        lastError=error;
+      }
+    }
+    throw lastError||Error('原图片产物始终未准备好，请先核对服务端记录');
+  }
+  async function downloadResult(item,task,submit){
+    const info={route:null,directAttempts:0,manifestAttempts:0,signedAttempts:0};
+    if(audit)audit.download=info;
+    // Store only non-secret task/request identifiers, never the result URL or credentials.
+    const header=name=>submit.headers?.get?.(name);
+    let originalTaskId=validId(header('X-Task-Id'))||validId(task.task_id)||validId(taskId);
+    const originalRequestId=validId(header('X-Oneapi-Request-Id'))||validId(task.meta?.request_id);
+    const returned=sameOrigin(item?.url);
+    const fromPath=returned?.pathname.match(/^\/v1\/tasks\/([A-Za-z0-9_-]{1,200})\/artifacts(?:\/|$)/)?.[1];
+    originalTaskId=originalTaskId||validId(fromPath);
+    if(originalTaskId)info.originalTaskId=originalTaskId;
+    if(originalRequestId)info.originalRequestId=originalRequestId;
+    if(!sync||!seedream||gpt){info.route='direct';return getImage(item?.url);}
+    const previous=(await rememberedRoutes())[routeKey];
+    const canQuery=!!(originalTaskId||originalRequestId);
+    const hasManifest=!!(fromPath||task?.result?.artifacts_url||header('X-Task-Id'));
+    async function direct(){
+      info.route='direct';info.directAttempts++;
+      return getImage(item?.url);
+    }
+    async function artifacts(){
+      info.route='artifacts';
+      return getArtifacts(originalTaskId,originalRequestId,info);
+    }
+    async function finish(route,bytes){
+      await rememberRoute(route,previous);return bytes;
+    }
+    if(previous==='artifacts'&&canQuery){
+      try{return await finish('artifacts',await artifacts());}
+      catch(error){if(error.name==='AbortError'||signal.aborted)throw error;await guard();}
+      return finish('direct',await direct());
+    }
+    try{return await finish('direct',await direct());}
+    catch(error){
+      if(error.name==='AbortError'||signal.aborted)throw error;
+      await guard();
+      if(canQuery&&(hasManifest||pendingArtifact(error))){
+        info.initialErrorCode=error.code??null;info.initialStatus=error.statusCode??null;
+        return finish('artifacts',await artifacts());
+      }
+      if(!pendingArtifact(error))throw error;
+      // No original task/request identifier: retry only the same issued URL, never invent a task.
+      info.initialErrorCode=error.code;info.initialStatus=error.statusCode;
+      for(let retry=0;retry<12;retry++){
+        await pause(5000);await guard();
+        try{return await finish('direct',await direct());}
+        catch(next){if(!pendingArtifact(next))throw next;error=next;}
+      }
+      throw error;
+    }
+  }
   try{
-    let task=await (await request(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+    const submit=await request(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let task=await submit.json();
     if(task?.error)throw providerError(task.error.code,task.error.message);
     const direct=Array.isArray(task.data)&&!!(task.data[0]?.url||task.data[0]?.b64_json);
     if(!direct){
@@ -78,8 +210,7 @@ async function generate(tavo,compiled,guard,onSubmitted=()=>{}){
     let bytes;
     if(typeof item?.b64_json==='string')bytes=Official.decode(item.b64_json);
     else{
-      if(typeof item?.url!=='string'||!/^https:\/\//i.test(item.url))throw Error('图片服务未返回有效的图片');
-      bytes=new Uint8Array(await (await request(item.url)).arrayBuffer());
+      bytes=await downloadResult(item,task,submit);
     }
     const jpeg=bytes.length>=4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
     if(!jpeg)Official.pngDimensions(bytes);

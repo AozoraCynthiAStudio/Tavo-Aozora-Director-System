@@ -13,7 +13,7 @@ const RuleCompiler=typeof require==='function'?require('./director-rules.cjs'):D
 // Pure protocol / composition. No host, DOM, storage or provider requests.
 const Budget=typeof require==='function'?require('./prompt-budget.cjs'):DirectorBudget;
 const DNA=typeof require==='function'?require('./identity-dna.cjs'):DirectorDNA;
-const VERSION = '2.9.1';
+const VERSION = '2.9.5';
 const NAI_GROUP_DETAIL_THRESHOLD = 2;
 const NAI45_DEFAULT_CLEAR_SUBJECTS = 2;
 const DEFAULTS = {format:'nai45',shot:'near',ratio:'api',styleId:'',seedFixed:false,seedValue:'',autoGenerate:true,autoExpand:false};
@@ -1045,7 +1045,7 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
       : cfg.ratio==='api'||['nai45','official','relay'].includes(cfg.imageService)?'画幅按图片接口决定，不预设比例。':'构图参考画幅 '+cfg.ratio+'；不可因此删除玩家指定的画面内容。',
   ];
   if(adultDetailText)texts.push(adultGateText,PhysicalState.adultInstruction(request.physicalState,cfg.imageService),adultDetailText);
-  if(adultDetailText&&isSeedream(cfg))texts.push('Seedream 成人画面审美：当本帧有成年角色裸露时，在原有镜头和动作下仍按理想化人像设计其可见身形。把身材设定落实为协调的比例、优美的轮廓与舒展的体态，保留各角色独有的体量和辨识点。男女角色都沿用常规镜头的美型标准。肤色与特殊皮肤特征按人设和本轮剧情，没有肤色依据时默认自然偏白皙，已有肤色及辨识特征优先。未指定特殊皮肤状态时呈现细腻光滑、色泽均匀的肌肤。表情和状态按本帧的动作、情绪和程度呈现，保持自然有美感。剧情确有泛红时按实际范围与强度画，轻微泛红用局部而细腻的肤色变化表现。以柔和的明暗过渡和应景光线保持肌肤质感。入镜的私密部位也采用协调而精致的理想化人体造型。脸若入镜，保持已确立的五官、脸型、辨识点和常规镜头的美感。保持原场景色温。取景、遮挡和衣着状态以本轮方案为准。');
+  if(adultDetailText&&isSeedream(cfg))texts.push(RuleCompiler.seedreamIntimateDirection);
   if(adultDetailText&&cfg.format==='nai45'&&['nai45','official','relay'].includes(cfg.imageService))texts.push(
     '【仅限 NAI 4.5·动作与体位候选标签】符合上述成人画面适用范围，并且玩家本轮明确指定的动作、体位或摩擦方式和标签含义完全吻合时，才可以在 Scene 使用对应英文标签。选最具体的词，每类最多一个，避免同义词堆叠；同帧确有明确体位时可再加一个体位标签。标签只辅助识别动作，短句仍写清执行者、双方姿势、支撑、接触点和玩家指定的动作阶段。只说顶、碰、贴、蹭、摸或提及身体部位时，按字面写实际接触，不据此套入专有动作标签；泛称后入也不推断为特定跪姿。标签与玩家指定细节冲突或含义不确定时，省略标签。',
     '动作候选：footjob、thigh sex、paizuri、handjob、fellatio、cunnilingus。口交泛称未明确具体方式时，不强行选择子类。',
@@ -1064,8 +1064,9 @@ function buildInstruction(request,ruleCatalog,profiles,{visualOnly=false}={}){
   const example=['<ad-visual id="protocol">','场景：'+exampleScene,...(staticFrame?['描述：她在窗边回过头。']:[]),'人物：'+(character?'目标人物姓名':'角色姓名'),...(seedream||seedService(cfg)!=='nai45'?['画面外形：An elegant adult woman with a short black bob, expressive eyes and a poised silhouette.']:[]),...(character?['登记DNA：{"schema":1,"slots":{"typeAge":"adult woman","hair":"short black hair","eyes":"brown eyes"}}']:[]),'</ad-visual>',...(staticFrame?['','【静态画面】她在柔和的窗光里回过头。']:[])].join('\n');
   texts.push('【画面输出】'+(!visualOnly?'先写一个 ':'写一个 ')+'<ad-visual> 块，只必填一行英文场景。'+(cfg.imageService==='nai5'?'每位需要独立画出外貌或服装的清晰主体另写一行「人物：姓名」，每位必须分别写一行完整的「画面外形：」，紧接自己的装备、关系等字段，写完一个人物再写下一个。所有角色写在同一个视觉块内，禁止另开视觉块，不把上一人的装备接在下一人名下；未登记人物同时写明已知的「外貌：」事实，不能用人物类别标签代替外貌设计。已登记人物的稳定档案由程序保留，不机械重复。画外参与者只在场景写真实可见的局部。以下示例只展示格式，请按本轮实际构图填写。':'每位需要独立画出外貌或服装的清晰主体另写一行「人物：姓名」，紧接该人物的可选字段。画外参与者只在场景写真实可见的局部。以下示例只展示格式，请按本轮实际构图填写。'));
   texts.push(example);
-  if(!seedream&&seedService(cfg)!=='nai45')texts.push(RuleCompiler.targetAppearanceRule(seedService(cfg)));
-   if(seedream)texts.push('Seedream 画面外形字段仅写在同一个 <ad-visual> 块内。每位清晰入镜的成年主体在自己的「人物：姓名」下面写一行「画面外形：」，用一两句具体自然英文。这个字段不进入正文，不输出本条规则的标题或独立外形段落。把档案与本轮真实生效的外貌作为设计依据，直接描述最终要画出的、好看而有辨识度的人。把宽泛人设落实成一眼好看的具体人物：有整体美感的脸部轮廓与五官比例、有神的眼睛、协调而有辨识度的身形。设定较丰满，就让丰满成为优美轮廓的一部分，保留画面可见的体量和比例；高挑与丰满可以同时成立。把未指定的细节组织成理想化的角色设计。镜头与灯光按本轮场景决定，画风无固定色温。同一角色的脸型、眼型、下颌线和独有标记，以已确认特征作固定依据，换镜头时只改变朝向、光线或表情。完整继承本帧可见的稳定身份特征及当前明确覆盖，保留玩家明确指定的外貌背景、发色、年龄感和体型差异，只描写本镜头看得见的部位。短暂审美表达不替换稳定事实。这一栏是本轮成图的外形设计，按人物实际气质和情境体现辨识度，避免固定面孔或罗列原始标签后追加美化指令；只写人物外貌，衣着按装备栏保持，不写进角色档案。');
+  if(!seedream&&seedService(cfg)!=='nai45')texts.push(RuleCompiler.targetAppearanceRule(cfg.imageService==='hamubox'?'generic':seedService(cfg)));
+  if(isSeedream(cfg))texts.push(RuleCompiler.targetAppearanceRule('seedream'));
+   else if(seedream)texts.push('Seedream 画面外形字段仅写在同一个 <ad-visual> 块内。每位清晰入镜的成年主体在自己的「人物：姓名」下面写一行「画面外形：」，用一两句具体自然英文。这个字段不进入正文，不输出本条规则的标题或独立外形段落。把档案与本轮真实生效的外貌作为设计依据，直接描述最终要画出的、好看而有辨识度的人。把宽泛人设落实成一眼好看的具体人物：有整体美感的脸部轮廓与五官比例、有神的眼睛、协调而有辨识度的身形。设定较丰满，就让丰满成为优美轮廓的一部分，保留画面可见的体量和比例；高挑与丰满可以同时成立。把未指定的细节组织成理想化的角色设计。镜头与灯光按本轮场景决定，画风无固定色温。同一角色的脸型、眼型、下颌线和独有标记，以已确认特征作固定依据，换镜头时只改变朝向、光线或表情。完整继承本帧可见的稳定身份特征及当前明确覆盖，保留玩家明确指定的外貌背景、发色、年龄感和体型差异，只描写本镜头看得见的部位。短暂审美表达不替换稳定事实。这一栏是本轮成图的外形设计，按人物实际气质和情境体现辨识度，避免固定面孔或罗列原始标签后追加美化指令；只写人物外貌，衣着按装备栏保持，不写进角色档案。');
   texts.push('【容错与预算目的】用简洁英文保留玩家要求、关键动作和本帧状态。省略重复词和无关背景。');
   texts.push('【Aozora数据格式边界】程序数据只写在各自完整闭合的专用标签中：画面使用 <ad-visual>...</ad-visual>，衣着更新使用 <ad-wardrobe>...</ad-wardrobe>，身体设定更新使用 <ad-physical-state>...</ad-physical-state>。按本任务要求输出适用的数据块，不额外增加块。每块独立且只出现一次，不互相嵌套，不放入Markdown代码围栏或其他插件标签内；JSON必须完整且可解析。关闭标签后才能继续正文或其他附加结构。不要只输出裸的“【画面】”“场景：”或人物字段代替完整画面块，不把正文或其他附加结构包进Aozora数据块。');
   if(savedReply)texts.push('【导演记录与正文边界】判定与构思在内部完成，不向正文输出成人判定、规则核对、思考过程、剧情提纲或选景说明。只将已确定的方案结果记在同一个 <ad-visual> 内、场景行之后及人物行之前：本轮事件：正文选景时一句话概括对应事件，独立画面时注明“独立画面，非正文事件”；选定瞬间：一句话说明本图所取的具体一瞬；镜头安排：一句话说明最终机位、景别及裁切。每项只写简短结果，不写分析步骤、比较过程或 Gate 的 PASS/FAIL。三项仅供生成记录中的导演方案查看，不是正文，不进入生图提示词；不新增协议块。关闭视觉块后结束，不输出或修改正文。');

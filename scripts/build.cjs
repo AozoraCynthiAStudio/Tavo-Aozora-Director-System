@@ -34,11 +34,12 @@ const oldMarketplaceIcon=path.join(out,'assets','marketplace-icon.png');if(fs.ex
 const coverSource=path.join(root,'src/assets/marketplace/cover.png'),coverOutput=path.join(out,'cover.png');if(!fs.existsSync(coverSource))throw Error('缺少商城封面：src/assets/marketplace/cover.png');fs.copyFileSync(coverSource,coverOutput);
 const version=JSON.parse(read('package.json')).version;
 const manifest={specVersion:2,id:'com.aozora.director',name:{$t:'plugin.name'},version,author:'Aozora',description:{$t:'plugin.description'},cover:'cover.png',releaseNotes:[
- '- NAI 5 内置画风由 1 套增至 5 套。未保存画风选择时默认使用精致动漫 CG，保留已有选择和自定义画风。',
- '- 按镜头为每位角色设计外形，完整设计不再重复补写五官。生成记录可分别查看外貌事实和画面外形。',
- '- 多人画面按主次分配提示词。近景优先减少环境和留白，允许多人全身入镜。修复独立多人图中特定情况下的服装错配。',
- '- 新增 NAI 5 成人场景专用的选帧、机位和动态规则，支持成年角色独立的六档尺寸与自定义值。',
- '- 旧图请使用「调整当前画面 → 新场景」体验新版导演。升级前请备份，旧版本不识别部分新增档位。'
+ "本次更新仅针对 Seedream。NAI 4.5、NAI 5、GPT Image 等其他模型的导演规则和取图方式均未调整。",
+ "- Seedream 同步直连取图：下载失败时可通过原任务尝试找回图片，并记住已验证的下载路径，避免重复提交生图。",
+ "- Seedream 人物美型：按角色气质设计五官与体态，保留各自的辨识特征、身材和所选画风，写实人像更注重自然光影与肤质。",
+ "- Seedream 成年亲密场景（NSFW）：优化双人构图、肢体支撑、接触细节和表情，让人物互动更自然。",
+ "- Seedream 原图微调：加入体态与肤质指导，保留玩家未要求改变的机位和人物关系。",
+ "Seedream 旧图普通重抽沿用原方案。如需体验新版导演，请选择「调整当前画面 → 新场景」。"
 ].join('\n'),entry:'entry.js',localization:{defaultLocale:'zh-CN',resources:{'zh-CN':'locales/zh-CN.json'}},permissions:['input','message','generate','variable','file','network'],contributes:{inputActions:[{id:'next-director',label:'导演下一幕',icon:'assets/scene-ui29.png'},{id:'character-director',label:'设计人物外观',icon:'assets/character-ui29.png'},{id:'cancel-director',label:'取消本轮任务',icon:'assets/cancel-ui29.png'}],sidebar:[{id:'open-settings',label:'Aozora导演系统 · 设置'}],htmlFragments:[{id:'director-stage',src:'ui/panel.html',mount:'/chat/body/end'}]}};
 save('manifest.json',JSON.stringify(manifest,null,2)+'\n');save('locales/zh-CN.json',JSON.stringify({'plugin.name':marketplaceName,'plugin.description':marketplaceDescription},null,2));
 save('THIRD_PARTY_NOTICES.txt',read('THIRD_PARTY_NOTICES.txt'));save('ASSET_PROVENANCE.json',read('src/assets/provenance.json'));
